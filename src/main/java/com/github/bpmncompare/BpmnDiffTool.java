@@ -24,7 +24,7 @@ public final class BpmnDiffTool implements FrameDiffTool {
 
     @Override
     public @NotNull String getName() {
-        return "BPMN diagram";
+        return "BPMN / DMN diagram";
     }
 
     @Override
@@ -33,9 +33,9 @@ public final class BpmnDiffTool implements FrameDiffTool {
             return false;
         }
         List<DiffContent> contents = contentRequest.getContents();
-        // two sides, at least one of them a BPMN file - the other may be an EmptyContent when the
+        // two sides, at least one of them a BPMN or DMN file - the other may be an EmptyContent when the
         // file was added or deleted in the compared revision
-        return contents.size() == 2 && contents.stream().anyMatch(BpmnDiffTool::isBpmn);
+        return contents.size() == 2 && contents.stream().anyMatch(BpmnDiffTool::isSupported);
     }
 
     @Override
@@ -43,8 +43,8 @@ public final class BpmnDiffTool implements FrameDiffTool {
         return new BpmnDiffViewer(context, (ContentDiffRequest) request);
     }
 
-    static boolean isBpmn(DiffContent content) {
-        return BpmnFiles.isBpmn(fileOf(content));
+    static boolean isSupported(DiffContent content) {
+        return BpmnFiles.isSupported(fileOf(content));
     }
 
     /** The file a diff content stands for, or {@code null} for content with no file behind it. */

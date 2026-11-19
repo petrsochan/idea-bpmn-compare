@@ -10,13 +10,13 @@ import com.intellij.openapi.project.Project;
 import com.intellij.openapi.vfs.VirtualFile;
 import org.jetbrains.annotations.NotNull;
 
-/** Opens the "BPMN Diff" tab of the selected BPMN file. */
+/** Opens the "BPMN Diff" or "DMN Diff" tab of the selected file. */
 public final class CompareWithRevisionAction extends AnAction implements DumbAware {
 
     @Override
     public void update(@NotNull AnActionEvent e) {
         VirtualFile file = e.getData(CommonDataKeys.VIRTUAL_FILE);
-        e.getPresentation().setEnabledAndVisible(e.getProject() != null && BpmnFiles.isBpmn(file));
+        e.getPresentation().setEnabledAndVisible(e.getProject() != null && BpmnFiles.isSupported(file));
     }
 
     @Override
@@ -28,7 +28,7 @@ public final class CompareWithRevisionAction extends AnAction implements DumbAwa
     public void actionPerformed(@NotNull AnActionEvent e) {
         Project project = e.getProject();
         VirtualFile file = e.getData(CommonDataKeys.VIRTUAL_FILE);
-        if (project == null || !BpmnFiles.isBpmn(file)) {
+        if (project == null || !BpmnFiles.isSupported(file)) {
             return;
         }
         FileEditorManager manager = FileEditorManager.getInstance(project);

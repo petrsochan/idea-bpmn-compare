@@ -82,6 +82,7 @@ final class BpmnComparePanel extends JPanel implements Disposable {
     private static final int CARET_UPDATE_DELAY_MS = 250;
 
     private final Project project;
+    private final DiagramKind kind;
     private final VirtualFile file;
     /**
      * The file whose history the right pane's element menu shows. The same file in the editor tab, where the
@@ -94,6 +95,8 @@ final class BpmnComparePanel extends JPanel implements Disposable {
     private final JButton resolveButton = new JButton("Resolve…");
     /** The file is in conflict and the tab shows its stages instead of the comparison. */
     private boolean inConflict;
+    /** A DMN file in conflict: the DRD pane shows a notice instead of the tables, which would not parse. */
+    private boolean dmnConflict;
     private @Nullable ConflictStages.Sides conflictSides;
     /** Only the newest loading of the stages counts. */
     private int conflictRequest;
@@ -137,9 +140,11 @@ final class BpmnComparePanel extends JPanel implements Disposable {
      * @param file the file the left side belongs to, used for the document listener and the toolbar
      *             title; {@code null} when neither side is backed by a file in the project
      */
-    BpmnComparePanel(Project project, @Nullable VirtualFile file, BpmnContentSource left, BpmnContentSource right) {
+    BpmnComparePanel(Project project, @Nullable VirtualFile file, BpmnContentSource left, BpmnContentSource right,
+                     DiagramKind kind) {
         super(new BorderLayout());
         this.project = project;
+        this.kind = kind;
         this.file = file;
         this.rightFile = file;
         this.leftSource = left;
@@ -190,23 +195,26 @@ final class BpmnComparePanel extends JPanel implements Disposable {
                 (VcsRepositoryMappingListener) () -> ApplicationManager.getApplication()
                         .invokeLater(this::pushHistoryAvailability, webView.modality(), o -> disposed));
 
-        if (conflictAware()) {
+        if (conflictAware() || dmnConflictAware()) {
             FileStatusManager.getInstance(project).addFileStatusListener(new FileStatusListener() {
                 @Override
                 public void fileStatusesChanged() {
-                    onEdt(BpmnComparePanel.this::checkConflict);
+                    onEdt(BpmnComparePanel.this::checkAnyConflict);
                 }
 
                 @Override
                 public void fileStatusChanged(@NotNull VirtualFile changed) {
                     if (changed.equals(file)) {
-                        onEdt(BpmnComparePanel.this::checkConflict);
+                        onEdt(BpmnComparePanel.this::checkAnyConflict);
                     }
                 }
             }, this);
         }
 
-        if (conflictAware() && isConflicted()) {
+        if (dmnConflictAware() && isConflicted()) {
+            dmnConflict = true;
+            pushDiagrams(false);
+        } else if (conflictAware() && isConflicted()) {
             enterConflict();
         } else {
             reloadBothSides();
@@ -219,7 +227,33 @@ final class BpmnComparePanel extends JPanel implements Disposable {
 
     /** Only the editor tab of a file follows its conflict; a diff window shows what it was asked to. */
     private boolean conflictAware() {
-        return file != null && leftSource instanceof BpmnContentSource.Working && rightSource.revision() != null;
+        return kind == DiagramKind.BPMN && file != null && leftSource instanceof BpmnContentSource.Working
+                && rightSource.revision() != null;
+    }
+
+    static final String DMN_CONFLICT_MESSAGE =
+            "This file is in conflict. Resolve it in the merge window \u2013 the DMN view comes back once the conflict is resolved.";
+
+    /** A DMN tab of a working file has no conflict mode; it only waits for the conflict to be resolved. */
+    private boolean dmnConflictAware() {
+        return kind == DiagramKind.DMN && file != null && leftSource instanceof BpmnContentSource.Working;
+    }
+
+    private void checkAnyConflict() {
+        if (!dmnConflictAware()) {
+            checkConflict();
+            return;
+        }
+        boolean conflicted = isConflicted();
+        if (conflicted == dmnConflict) {
+            return;
+        }
+        dmnConflict = conflicted;
+        if (conflicted) {
+            pushDiagrams(false);
+        } else {
+            reloadBothSides();
+        }
     }
 
     private boolean isConflicted() {
@@ -422,7 +456,9 @@ final class BpmnComparePanel extends JPanel implements Disposable {
         if (!webView.isReady()) {
             return;
         }
-        String id = BpmnXmlLocator.elementIdAt(document.getText(), offset);
+        String id = kind == DiagramKind.DMN
+                ? BpmnXmlLocator.enclosingIdAt(document.getText(), offset)
+                : BpmnXmlLocator.elementIdAt(document.getText(), offset);
         if (id != null) {
             call("selectElement", id);
         }
@@ -745,6 +781,10 @@ final class BpmnComparePanel extends JPanel implements Disposable {
         if (!webView.isReady()) {
             return;
         }
+        if (dmnConflict) {
+            pushStatus("left", DMN_CONFLICT_MESSAGE);
+            return;
+        }
         if (inConflict) {
             if (conflictSides != null) {
                 Map<String, Object> merge = new LinkedHashMap<>();
@@ -767,7 +807,7 @@ final class BpmnComparePanel extends JPanel implements Disposable {
                 focusOnLoad = null;
             }
         }
-        call("setDiagrams", payload);
+        call(kind.setCall(), payload);
     }
 
     /** The placeholder shown until a side's content arrives: no diagram, no error, not missing. */

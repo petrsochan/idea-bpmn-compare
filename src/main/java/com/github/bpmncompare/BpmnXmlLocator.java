@@ -60,4 +60,50 @@ final class BpmnXmlLocator {
         Matcher matcher = ANY_ID.matcher(xml.substring(start, end < 0 ? xml.length() : end));
         return matcher.find() ? matcher.group(2) : null;
     }
+
+    /** A tag, or a comment, CDATA section or processing instruction, which are told apart by group 1. */
+    private static final Pattern MARKUP = Pattern.compile(
+            "(<!--.*?-->|<!\\[CDATA\\[.*?]]>|<\\?.*?\\?>|<!(?!--)[^>]*>)"
+                    + "|<(/?)([^\\s/>]+)((?:\"[^\"]*\"|'[^']*'|[^>\"'])*)>", Pattern.DOTALL);
+
+    /**
+     * Id of the innermost element that contains {@code offset} and carries an {@code id}, or {@code null}.
+     * Unlike {@link #elementIdAt} the offset may be in the content of an element, not only in its tag: a
+     * DMN decision table keeps its text in {@code <text>} children of the entries.
+     */
+    static @Nullable String enclosingIdAt(String xml, int offset) {
+        java.util.ArrayDeque<String> open = new java.util.ArrayDeque<>();
+        Matcher matcher = MARKUP.matcher(xml);
+        while (matcher.find() && matcher.start() < offset) {
+            if (matcher.group(1) != null) {
+                continue;
+            }
+            boolean closing = !matcher.group(2).isEmpty();
+            String attributes = matcher.group(4);
+            boolean selfClosing = !closing && attributes.endsWith("/");
+            Matcher id = ANY_ID.matcher(attributes);
+            String own = id.find() ? id.group(2) : null;
+            if (offset < matcher.end()) {
+                // inside this very tag
+                return closing ? firstNonNull(open) : own != null ? own : firstNonNull(open);
+            }
+            if (closing) {
+                if (!open.isEmpty()) {
+                    open.pop();
+                }
+            } else if (!selfClosing) {
+                open.push(own == null ? "" : own);
+            }
+        }
+        return firstNonNull(open);
+    }
+
+    private static @Nullable String firstNonNull(java.util.ArrayDeque<String> open) {
+        for (String id : open) {
+            if (!id.isEmpty()) {
+                return id;
+            }
+        }
+        return null;
+    }
 }

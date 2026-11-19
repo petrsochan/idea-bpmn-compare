@@ -12,7 +12,7 @@
     <ul>
       <li><b>Side by side</b> – the current diagram, unsaved edits included, next to a branch, tag, commit or any
           revision expression such as <code>HEAD~3</code>. Renamed and moved files are followed.</li>
-      <li><b>In every IDE diff</b> – pick <b>BPMN diagram</b> in the diff tool selector of the commit dialog, the Git log,
+      <li><b>In every IDE diff</b> – pick <b>BPMN / DMN diagram</b> in the diff tool selector of the commit dialog, the Git log,
           <i>Compare with Branch</i> or <i>Compare Two Files</i>; also the way to compare two revisions with each other.
           The IDE remembers the choice for each kind of diff window.</li>
       <li><b>Highlighting</b> of added, removed, changed and moved elements, with filter chips, a change list and
@@ -31,9 +31,11 @@
           <p><img src="https://raw.githubusercontent.com/petrsochan/idea-bpmn-compare/main/docs/images/merge.png"
                   alt="A merge halfway resolved: ours, the result and theirs, with the open conflict outlined in every diagram"
                   width="700"/></p></li>
+      <li><b>DMN decision tables</b> – the same comparison for <code>.dmn</code> files: the decision requirements diagram
+          with its decisions marked, and the rules of each decision table side by side, with every changed cell highlighted.</li>
       <li><b>Synchronized</b> cursor, hover, pan and zoom between both diagrams.</li>
     </ul>
-    Open a <code>.bpmn</code> file and switch to the <b>BPMN Diff</b> tab, or use
+    Open a <code>.bpmn</code> or <code>.dmn</code> file and switch to the <b>BPMN Diff</b> / <b>DMN Diff</b> tab, or use
     <b>Compare BPMN with Branch or Commit…</b> from the context menu.
     <p>
     The plugin is open source under the MIT license.

@@ -14,7 +14,7 @@ public final class BpmnCompareEditorProvider implements FileEditorProvider, Dumb
 
     @Override
     public boolean accept(@NotNull Project project, @NotNull VirtualFile file) {
-        return BpmnFiles.isBpmn(file);
+        return BpmnFiles.isSupported(file);
     }
 
     @Override

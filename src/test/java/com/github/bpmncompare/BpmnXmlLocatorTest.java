@@ -119,4 +119,45 @@ class BpmnXmlLocatorTest {
     void elementIdAtClampsAnOffsetPastTheEnd() {
         assertEquals("Definitions_1", BpmnXmlLocator.elementIdAt("<bpmn:definitions id=\"Definitions_1\">", 9999));
     }
+
+    private static final String DMN = """
+            <definitions id="Defs">
+              <decision id="D1" name="d">
+                <decisionTable id="T1">
+                  <rule id="R1">
+                    <inputEntry id="E1"><text>"a"</text></inputEntry>
+                    <inputEntry id="E2"/>
+                    <outputEntry id="O1"><text>1</text></outputEntry>
+                  </rule>
+                </decisionTable>
+              </decision>
+            </definitions>
+            """;
+
+    @Test
+    void enclosingIdInsideTheTextOfAnEntryIsTheEntry() {
+        assertEquals("E1", BpmnXmlLocator.enclosingIdAt(DMN, DMN.indexOf("\"a\"") + 1));
+    }
+
+    @Test
+    void enclosingIdBetweenEntriesIsTheRule() {
+        assertEquals("R1", BpmnXmlLocator.enclosingIdAt(DMN, DMN.indexOf("<inputEntry id=\"E2\"") - 2));
+    }
+
+    @Test
+    void enclosingIdAfterASelfClosingElementIsItsParent() {
+        int after = DMN.indexOf("<inputEntry id=\"E2\"/>") + "<inputEntry id=\"E2\"/>".length() + 1;
+        assertEquals("R1", BpmnXmlLocator.enclosingIdAt(DMN, after));
+    }
+
+    @Test
+    void enclosingIdInsideAnOpeningTagIsThatElement() {
+        assertEquals("E2", BpmnXmlLocator.enclosingIdAt(DMN, DMN.indexOf("E2")));
+    }
+
+    @Test
+    void enclosingIdAtTheStartIsNull() {
+        assertNull(BpmnXmlLocator.enclosingIdAt(DMN, 0));
+        assertNull(BpmnXmlLocator.enclosingIdAt("", 0));
+    }
 }

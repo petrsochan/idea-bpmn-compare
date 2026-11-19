@@ -16,13 +16,16 @@ import java.beans.PropertyChangeListener;
 final class BpmnCompareEditor extends UserDataHolderBase implements FileEditor {
 
     private final VirtualFile file;
+    private final DiagramKind kind;
     private final BpmnComparePanel panel;
 
     BpmnCompareEditor(Project project, VirtualFile file) {
         this.file = file;
+        DiagramKind kind = BpmnFiles.kindOf(file);
+        this.kind = kind == null ? DiagramKind.BPMN : kind;
         this.panel = new BpmnComparePanel(project, file,
                 new BpmnContentSource.Working(file),
-                new BpmnContentSource.Revision(project, file, RevisionItem.HEAD));
+                new BpmnContentSource.Revision(project, file, RevisionItem.HEAD), this.kind);
         Disposer.register(this, panel);
     }
 
@@ -42,7 +45,7 @@ final class BpmnCompareEditor extends UserDataHolderBase implements FileEditor {
 
     @Override
     public @NotNull String getName() {
-        return "BPMN Diff";
+        return kind.tabName();
     }
 
     @Override
