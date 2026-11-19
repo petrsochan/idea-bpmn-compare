@@ -35,3 +35,39 @@ test('refuses an unknown DMN namespace', async () => {
 test('rethrows XML that does not parse', async () => {
   await assert.rejects(parseDmn('<definitions'));
 });
+
+// Same model with the DMN namespace bound to a prefix instead of the default.
+const prefixed = (name) =>
+  fixture(name)
+    .replace(/<definitions xmlns=/, '<dmn:definitions xmlns:dmn=')
+    .replace(/<\/definitions>/, '</dmn:definitions>')
+    .replace(/<(\/?)(decision|decisionTable|input|inputExpression|output|rule|inputEntry|outputEntry|text)\b/g, '<$1dmn:$2');
+
+test('parses a DMN 1.3 root with a namespace prefix', async () => {
+  const { definitions, migratedFrom } = await parseDmn(prefixed('table-13.dmn'));
+  assert.equal(migratedFrom, null);
+  assert.equal(ruleIds(definitions).length, 3);
+});
+
+test('migrates a DMN 1.1 root with a namespace prefix', async () => {
+  const { definitions, migratedFrom } = await parseDmn(prefixed('table-11.dmn'));
+  assert.equal(migratedFrom, '1.1');
+  assert.equal(ruleIds(definitions).length, 3);
+});
+
+test('reads the root namespace after comments', async () => {
+  const xml = fixture('unsupported.dmn').replace('<definitions', '<!-- a > b -->\n<definitions');
+  await assert.rejects(parseDmn(xml), /Unsupported DMN version/);
+});
+
+test('refuses a root without any namespace', async () => {
+  await assert.rejects(parseDmn('<definitions id="d"/>'), {
+    message: 'Unsupported DMN version (namespace none)'
+  });
+});
+
+test('migrates DMN 1.2 to 1.3', async () => {
+  const { definitions, migratedFrom } = await parseDmn(fixture('table-12.dmn'));
+  assert.equal(migratedFrom, '1.2');
+  assert.equal(ruleIds(definitions).length, 3);
+});
