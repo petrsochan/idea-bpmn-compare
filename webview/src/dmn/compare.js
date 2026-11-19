@@ -70,7 +70,16 @@ function logicOf(element) {
 
 /** Structural fingerprint of a moddle subtree, ignoring ids, for logic we only compare as a whole. */
 function fingerprint(node) {
-  return JSON.stringify(node, (key, value) => (key === 'id' || key.startsWith('$') ? undefined : value));
+  try {
+    return JSON.stringify(node, (key, value) => (key === 'id' || key.startsWith('$') ? undefined : value));
+  } catch {
+    return null; // not serializable (cycle): treated as different
+  }
+}
+
+function sameLogic(a, b) {
+  const fa = fingerprint(a);
+  return a.$type === b.$type && fa !== null && fa === fingerprint(b);
 }
 
 /** Table, literal text pair and note for the logic of a decision present on at least one side. */
@@ -88,8 +97,7 @@ function compareLogic(oldLogic, newLogic) {
       oldLogic ? normalizeText(oldLogic.text) : null,
       newLogic ? normalizeText(newLogic.text) : null
     );
-  } else if (oldLogic && newLogic
-    && (oldLogic.$type !== newLogic.$type || fingerprint(oldLogic) !== fingerprint(newLogic))) {
+  } else if (!oldLogic || !newLogic || !sameLogic(oldLogic, newLogic)) {
     result.logicNote = LOGIC_NOTE;
   }
   return result;
@@ -227,6 +235,9 @@ export function indexIds(defs) {
     for (const column of [...inputs, ...outputs]) {
       if (column.id) {
         index.set(column.id, { decisionId: element.id, columnId: column.id });
+        if (column.inputExpression?.id) {
+          index.set(column.inputExpression.id, { decisionId: element.id, columnId: column.id });
+        }
       }
     }
     for (const rule of table.rule || []) {

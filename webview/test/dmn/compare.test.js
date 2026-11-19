@@ -24,6 +24,7 @@ test('decisions are added, removed, changed and unchanged as in the fixtures', a
     Input_Customer: 'changed'
   });
   assert.equal(changes.Decision_Approve.elementType, 'decision');
+  assert.equal(changes.Decision_Approve.table.hitPolicy.old, 'UNIQUE');
   assert.equal(changes.Decision_Approve.table.hitPolicy.new, 'FIRST');
   assert.deepEqual(changes.Decision_Approve.name, { old: 'Approve loan', new: 'Approve loan', changed: false });
 });
@@ -117,5 +118,36 @@ test('an entry id maps to its rule', async () => {
   assert.deepEqual(index.get('R2_out1'), { decisionId: 'Decision_Approve', ruleId: 'R2', columnId: 'Out_Decision' });
   assert.deepEqual(index.get('In_Region'), { decisionId: 'Decision_Approve', columnId: 'In_Region' });
   assert.deepEqual(index.get('R4'), { decisionId: 'Decision_Approve', ruleId: 'R4' });
+  assert.deepEqual(index.get('In_Region_expr'), { decisionId: 'Decision_Approve', columnId: 'In_Region' });
   assert.deepEqual(index.get('Decision_Limit'), { decisionId: 'Decision_Limit' });
+});
+
+const contextOf = (value) => CURRENT.replace(
+  /<decisionTable id="Table_Score"[\s\S]*?<\/decisionTable>/,
+  `<context id="Ctx"><contextEntry><literalExpression id="L"><text>${value}</text></literalExpression></contextEntry></context>`
+);
+
+test('differing context logic has the note, equal context logic has none', async () => {
+  const a = byId(compareDmn(await defs(contextOf('1')), await defs(contextOf('2')))).Decision_Score;
+  assert.equal(a.kind, 'changed');
+  assert.equal(a.logicNote, 'Decision logic changed (not a table) – see the XML.');
+  const b = byId(compareDmn(await defs(contextOf('1')), await defs(contextOf('1')))).Decision_Score;
+  assert.equal(b.kind, 'unchanged');
+  assert.equal(b.logicNote, null);
+});
+
+test('logic present on one side only, of an unsupported type, has the note', async () => {
+  const empty = CURRENT.replace(/<decisionTable id="Table_Score"[\s\S]*?<\/decisionTable>/, '');
+  const change = byId(compareDmn(await defs(empty), await defs(contextOf('1')))).Decision_Score;
+  assert.equal(change.kind, 'changed');
+  assert.equal(change.logicNote, 'Decision logic changed (not a table) – see the XML.');
+});
+
+test('without DRD information the order falls back to the document order', async () => {
+  const bare = CURRENT.replace(/<dmndi:DMNDI>[\s\S]*<\/dmndi:DMNDI>/, '');
+  assert.notEqual(bare, CURRENT);
+  const changes = compareDmn(await defs(REVISION), await defs(bare));
+  assert.deepEqual(changes.map((c) => c.id), [
+    'Decision_Approve', 'Decision_Risk', 'Decision_Limit', 'Decision_Bonus', 'Decision_Score', 'Input_Customer', 'Decision_Fee'
+  ]);
 });
