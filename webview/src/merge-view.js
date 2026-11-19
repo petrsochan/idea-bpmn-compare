@@ -1,4 +1,4 @@
-import { diff } from 'bpmn-js-differ';
+import { diff } from './differ.js';
 
 import { toChangeList } from './changes.js';
 import { dropMinorLayoutChanges } from './layout.js';

@@ -8,12 +8,14 @@
   "scripts": {
     "build": "node build.mjs",
     "test": "node --test \"test/**/*.test.js\"",
-    "e2e": "node build.mjs && playwright test"
+    "e2e": "node build.mjs && playwright test",
+    "perf": "node build.mjs && playwright test --config playwright.perf.config.js"
   },
   "dependencies": {
     "bpmn-js": "^18.31.1",
     "bpmn-js-differ": "^4.0.0",
-    "bpmn-moddle": "^10.3.1"
+    "bpmn-moddle": "^10.3.1",
+    "diffpatch": "^0.6.0"
   },
   "devDependencies": {
     "@playwright/test": "1.65.1",

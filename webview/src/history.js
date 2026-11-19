@@ -1,5 +1,5 @@
 import { BpmnModdle } from 'bpmn-moddle';
-import { diff } from 'bpmn-js-differ';
+import { diff } from './differ.js';
 
 import { KINDS, toChangeList } from './changes.js';
 import { KIND_LABEL, describeAttrs } from './format.js';

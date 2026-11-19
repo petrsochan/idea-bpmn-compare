@@ -16,7 +16,8 @@ const result = await build({
   entryPoints: [ path.join(here, 'src', 'main.js') ],
   outfile: path.join(outDir, 'bundle.js'),
   bundle: true,
-  minify: true,
+  // NO_MINIFY=1 keeps the names, for reading a CPU profile of the page
+  minify: !process.env.NO_MINIFY,
   metafile: true,
   format: 'iife',
   target: [ 'chrome110' ],

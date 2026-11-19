@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 import { BpmnModdle } from 'bpmn-moddle';
-import { diff } from 'bpmn-js-differ';
+import { diff } from '../src/differ.js';
 
 import { toChangeList } from '../src/changes.js';
 import { dropMinorLayoutChanges } from '../src/layout.js';

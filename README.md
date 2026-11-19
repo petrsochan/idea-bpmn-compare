@@ -153,7 +153,8 @@ and the side list), `export-menu.js`, `element-menu.js` (right-click menu, histo
 `host.js` (messages to the IDE). The pure modules they are built from: `changes.js` (change list),
 `extensions.js` (Camunda/Zeebe extension elements), `layout.js` (tolerance for tiny layout shifts),
 `format.js` (names and values), `export.js` (Markdown, SVG, PNG), `planes.js` (changes hidden in
-collapsed subprocesses), `history.js` (what one commit did to one element).
+collapsed subprocesses), `history.js` (what one commit did to one element), `differ.js` (bpmn-js-differ with
+elements matched by id in linear time).
 
 `docs/screenshots/` holds the two versions of the sample diagram the pictures in `docs/images/` are taken from:
 build the web view, serve `build/generated/webview/bpmn-compare` together with both files, and pass them to
@@ -163,6 +164,8 @@ Tests: `src/test/java/…` (JUnit), `webview/test/` (`node:test`, the pure modul
 (Playwright in Chromium, the built page with two test diagrams: rendering, synchronization, subprocess
 planes, F7, filters, menus and the messages to the IDE). All of them run in `./gradlew check`; the browser
 tests alone with `npm run e2e` in `webview/` (after a one-time `npx playwright install chromium`).
+`npm run perf` measures diff, F7 and merge on generated diagrams of 200, 1 000 and 3 000 tasks
+(`webview/e2e/perf/`); `NO_MINIFY=1 node build.mjs` keeps the names for reading a CPU profile.
 
 ### Things that look wrong but are not
 - **The page draws its own tooltips** (`data-tip` plus `tooltips.js`), and uses no
@@ -171,6 +174,12 @@ tests alone with `npm run e2e` in `webview/` (after a one-time `npx playwright i
   registers – so a `title` is silently swallowed and nothing is ever shown.
 - **Inactive top bar buttons use `aria-disabled`, not `disabled`.** A disabled button receives no
   pointer events, so it could not be hovered to explain why it does nothing.
+- **`differ.js` repeats part of bpmn-js-differ.** The library compares arrays with a longest common
+  subsequence – quadratic, out of memory for a few thousand elements – and exports neither its pipeline nor
+  its filters. `differ.js` builds the same pipeline from `diffpatch` with one extra filter that matches
+  elements by id; `webview/test/fast-differ.test.js` checks it reports exactly what the library reports.
+- **The canvas size and the drawing's bounds are remembered** (`panes.js`). diagram-js measures both after
+  every pan, zoom or step, and each measurement after a marker change lays out every diagram on the page.
 - **`normalizeAttrs` swaps the differ's old and new values** on purpose: `bpmn-js-differ` walks from
   the current file to the revision, so its `oldValue` is our new one. `webview/test/format.test.js`
   pins this down.

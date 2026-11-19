@@ -1,5 +1,5 @@
 import NavigatedViewer from 'bpmn-js/lib/NavigatedViewer';
-import { diff } from 'bpmn-js-differ';
+import { diff } from './differ.js';
 
 import { createChangeList } from './change-list.js';
 import { toChangeList } from './changes.js';
@@ -254,8 +254,8 @@ function render(payload) {
 
   return sync.quietly(async () => {
     const [ newDefs, oldDefs ] = await Promise.all([
-      importInto(panes.left, payload.left || {}),
-      importInto(panes.right, payload.right || {})
+      importInto(panes.left, payload.left || {}, { keepSame: !!payload.preserveView }),
+      importInto(panes.right, payload.right || {}, { keepSame: !!payload.preserveView })
     ]);
 
     let changes = null;

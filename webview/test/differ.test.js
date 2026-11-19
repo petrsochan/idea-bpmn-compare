@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { BpmnModdle } from 'bpmn-moddle';
-import { diff } from 'bpmn-js-differ';
+import { diff } from '../src/differ.js';
 
 import { toChangeList } from '../src/changes.js';
 import { describeAttrs } from '../src/format.js';

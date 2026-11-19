@@ -16,6 +16,10 @@ import { setTip } from './tooltips.js';
 export function createPane(side, Viewer) {
   const root = document.getElementById('pane-' + side);
   const canvasEl = root.querySelector('.canvas');
+  const viewer = new Viewer({ container: canvasEl });
+
+  rememberSize(viewer, canvasEl);
+  rememberContentBounds(viewer);
 
   return {
     side,
@@ -24,10 +28,94 @@ export function createPane(side, Viewer) {
     labelEl: root.querySelector('.label'),
     messageEl: root.querySelector('.message'),
     ghostEl: root.querySelector('.ghost-cursor'),
-    viewer: new Viewer({ container: canvasEl }),
+    viewer,
     loaded: false,
     shown: true
   };
+}
+
+/**
+ * The canvas reads the size of its container whenever the view moves – and right after markers changed,
+ * that read makes the browser lay out every diagram on the page before it can answer: for large diagrams
+ * the better part of a second, once per pane and step. The size is kept instead until the container is
+ * resized; a hidden pane (no size) is not remembered.
+ */
+function rememberSize(viewer, container) {
+  const canvas = viewer.get('canvas');
+  const measure = canvas.getSize.bind(canvas);
+  let size = null;
+
+  canvas.getSize = () => {
+    if (size) {
+      return { ...size };
+    }
+
+    const measured = measure();
+
+    if (measured.width && measured.height) {
+      size = measured;
+    }
+
+    return measured;
+  };
+
+  const forget = () => {
+    size = null;
+  };
+
+  viewer.get('eventBus').on('canvas.resized', forget);
+
+  // it also reports the first size it sees, and sizes that did not change: only a different one counts
+  if (typeof ResizeObserver !== 'undefined') {
+    new ResizeObserver((entries) => {
+      const { width, height } = entries[entries.length - 1].contentRect;
+
+      if (size && (Math.round(width) !== size.width || Math.round(height) !== size.height)) {
+        forget();
+      }
+    }).observe(container);
+  }
+}
+
+/**
+ * After every pan or zoom the canvas measures everything drawn on the shown plane (`getBBox` of its
+ * layer) – for thousands of elements a forced layout and a walk over all of them, each time the view moves.
+ * A viewer's drawing changes only when a diagram is imported or cleared, so the bounds are kept per layer
+ * until then. Markers do not count: they change colours and strokes, which the bounds leave out.
+ */
+function rememberContentBounds(viewer) {
+  const canvas = viewer.get('canvas');
+  const getActiveLayer = canvas.getActiveLayer.bind(canvas);
+  let drawing = 0;
+
+  canvas.getActiveLayer = () => {
+    const layer = getActiveLayer();
+
+    if (layer && !layer.boundsRemembered) {
+      let bounds = null;
+      let measuredFor = -1;
+
+      layer.boundsRemembered = true;
+      layer.getBBox = function() {
+        if (!bounds || measuredFor !== drawing) {
+          bounds = SVGGraphicsElement.prototype.getBBox.call(this);
+          measuredFor = drawing;
+        }
+
+        return bounds;
+      };
+    }
+
+    return layer;
+  };
+
+  const redrawn = () => {
+    drawing++;
+  };
+
+  for (const event of [ 'diagram.clear', 'import.done', 'elements.changed' ]) {
+    viewer.get('eventBus').on(event, redrawn);
+  }
 }
 
 /** Panes that are shown and have a diagram, in page order. */
@@ -58,22 +146,32 @@ export function showMessage(pane, text, isError) {
  * Shows one side of the diff.
  *
  * @param spec `{ label, xml }`, or without `xml` an `error` or `message` to show instead
+ * @param {{ keepSame?: boolean }} [options] `keepSame`: XML the pane shows already is not imported again -
+ *   while the working copy is edited, the revision beside it stays the same, and drawing a large diagram
+ *   anew takes the better part of a second
  * @returns the definitions of the imported diagram, or null when there is none
  */
-export async function importInto(pane, spec) {
+export async function importInto(pane, spec, { keepSame = false } = {}) {
   pane.labelEl.textContent = spec.label || '';
   setTip(pane.labelEl, spec.label || '');
 
   if (!spec.xml) {
     pane.viewer.clear();
     pane.loaded = false;
+    pane.xml = null;
     showMessage(pane, spec.error || spec.message || 'Nothing to show', !!spec.error);
     return null;
   }
 
+  if (keepSame && pane.loaded && pane.xml === spec.xml) {
+    return pane.viewer.getDefinitions();
+  }
+
   try {
+    pane.xml = null;
     await pane.viewer.importXML(spec.xml);
     pane.loaded = true;
+    pane.xml = spec.xml;
     showMessage(pane, '');
     return pane.viewer.getDefinitions();
   } catch (err) {
@@ -101,6 +199,8 @@ export async function importKeepingLast(pane, spec) {
   const shown = pane.loaded ? pane.viewer.getDefinitions() : null;
 
   try {
+    // what importInto would keep is unknown once the viewer was handed other XML
+    pane.xml = null;
     const { warnings } = await pane.viewer.importXML(spec.xml);
     pane.loaded = true;
     setLabel(pane, spec.label);
