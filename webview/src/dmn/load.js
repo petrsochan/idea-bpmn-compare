@@ -15,7 +15,7 @@ const NS_13 = 'https://www.omg.org/spec/DMN/20191111/MODEL/';
  */
 function rootNamespace(xml) {
   const body = xml.replace(/<!--[\s\S]*?-->/g, '').replace(/<\?[\s\S]*?\?>/g, '');
-  const tag = /<(?:([\w.-]+):)?[\w.-]+(?=[\s/>])[^>]*>/.exec(body);
+  const tag = /<(?:([\w.-]+):)?[\w.-]+(?=[\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>/.exec(body);
   if (!tag) {
     return undefined;
   }

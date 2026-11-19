@@ -55,9 +55,19 @@ test('migrates a DMN 1.1 root with a namespace prefix', async () => {
   assert.equal(ruleIds(definitions).length, 3);
 });
 
-test('reads the root namespace after comments', async () => {
-  const xml = fixture('unsupported.dmn').replace('<definitions', '<!-- a > b -->\n<definitions');
-  await assert.rejects(parseDmn(xml), /Unsupported DMN version/);
+test('ignores a root-like tag inside a comment before the root', async () => {
+  const xml = fixture('table-13.dmn').replace(
+    '<definitions',
+    '<!-- <definitions xmlns="http://www.omg.org/spec/DMN/20151101/dmn.xsd"> -->\n<definitions'
+  );
+  const { migratedFrom } = await parseDmn(xml);
+  assert.equal(migratedFrom, null);
+});
+
+test('finds the namespace after an attribute value containing >', async () => {
+  const xml = fixture('table-13.dmn').replace('<definitions xmlns=', '<definitions name="a>b" xmlns=');
+  const { migratedFrom } = await parseDmn(xml);
+  assert.equal(migratedFrom, null);
 });
 
 test('refuses a root without any namespace', async () => {
