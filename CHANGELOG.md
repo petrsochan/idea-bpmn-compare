@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- **DMN decision tables** – `.dmn` files are compared like diagrams, in the *DMN Diff* tab, in the diff tool *BPMN / DMN diagram* and with *Compare Diagram with Branch or Commit…*. The decision requirements diagram of the working copy is the navigation, with the changed decisions marked, and the rules of a decision table are shown as one merged table of both revisions: a changed cell as `old → new`, added, removed and moved rules, added and removed columns and a changed hit policy highlighted. F7 / Shift+F7, the change list, filter chips, Follow caret (it selects the rule of the caret's cell) and the Markdown export work as for BPMN. DMN 1.1 and 1.2 files are migrated, other versions are reported as unsupported, and literal expressions are compared as text. Not included: the merge window and the conflict view (a `.dmn` file in conflict shows a message), the element history and a comparison of the DRD layout.
 - **Follow caret in a conflict** – while the BPMN Diff tab shows a conflict, *Follow caret* works both ways: as before the caret in the XML selects its element, and now F7 or a click on an element also puts the caret of the file's XML editor on that element, leaving it where it is when it is already in one of the element's copies between the conflict markers.
 
 ### Changed

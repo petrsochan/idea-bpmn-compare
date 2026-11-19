@@ -32,7 +32,10 @@
                   alt="A merge halfway resolved: ours, the result and theirs, with the open conflict outlined in every diagram"
                   width="700"/></p></li>
       <li><b>DMN decision tables</b> – the same comparison for <code>.dmn</code> files: the decision requirements diagram
-          with its decisions marked, and the rules of each decision table side by side, with every changed cell highlighted.</li>
+          with its decisions marked, and the rules of each decision table side by side, with every changed cell highlighted.
+          <p><img src="https://raw.githubusercontent.com/petrsochan/idea-bpmn-compare/main/docs/images/dmn.png"
+                  alt="The merged decision table of a changed decision next to the decision requirements diagram"
+                  width="700"/></p></li>
       <li><b>Synchronized</b> cursor, hover, pan and zoom between both diagrams.</li>
     </ul>
     Open a <code>.bpmn</code> or <code>.dmn</code> file and switch to the <b>BPMN Diff</b> / <b>DMN Diff</b> tab, or use

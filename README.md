@@ -56,6 +56,18 @@ Visual comparison of BPMN diagrams with any Git revision, powered by [bpmn.io](h
   or with the merge window closed unresolved), the tab shows ours | base | theirs from the Git index with the same
   highlights, and **Resolve…** opens the merge window. With **Follow caret** on, F7 or a click on an element puts
   the caret of the file's XML editor on it. Once the conflict is gone the tab compares with the revision again.
+- **DMN decision tables** – a `.dmn` file gets the same comparison in the **DMN Diff** tab, the diff tool and
+  *Compare Diagram with Branch or Commit…*. The decision requirements diagram (DRD) of the working copy is the
+  navigation, with added, removed and changed decisions marked; pick a decision to see its decision table as one
+  merged table of both revisions: a changed cell shows `old → new`, added, removed and moved rules are marked
+  (`from 4`, `was 3`), added and removed columns are tinted, and a changed hit policy is shown in the header
+  (`UNIQUE → FIRST`). *Only changed rules* hides the rest. F7 / Shift+F7 step through decisions, columns and
+  rules, the change list is grouped by decision, and *Export* copies it as Markdown. Literal expressions are
+  compared as text. DMN 1.1 and 1.2 files are migrated to 1.3; other versions are reported as unsupported.
+  A `.dmn` file in conflict shows a message instead; there is no merge window, element history or DRD layout
+  diff for DMN.
+
+  ![The merged decision table of "Approve loan" next to the DRD: the hit policy changed, a column and a rule added, a rule removed and one moved, a cell edited](docs/images/dmn.png)
 - **Diagram ↔ XML** – double-click an element to open the XML editor on it; **Follow caret** (off by default)
   does the reverse and selects the element the caret is in.
 - **Export** – the change list as Markdown into the clipboard, or the left diagram as SVG/PNG with the markers.
@@ -155,6 +167,12 @@ and the side list), `export-menu.js`, `element-menu.js` (right-click menu, histo
 `format.js` (names and values), `export.js` (Markdown, SVG, PNG), `planes.js` (changes hidden in
 collapsed subprocesses), `history.js` (what one commit did to one element), `differ.js` (bpmn-js-differ with
 elements matched by id in linear time).
+
+`webview/src/dmn/` – the DMN mode, which the page switches to when the host calls `setDmn`. `load.js` parses
+a `.dmn` file (migrating 1.1/1.2 to 1.3) and reads decisions, tables and the DRD; `table-diff.js` compares two
+decision tables (rules matched by id, columns, hit policy); `compare.js` compares the two files decision by
+decision; `table-view.js` draws the merged table; `dmn-list.js` builds the change list and its Markdown;
+`dmn-view.js` ties them to the DRD navigation, F7 and the host.
 
 `docs/screenshots/` holds the two versions of the sample diagram the pictures in `docs/images/` are taken from:
 build the web view, serve `build/generated/webview/bpmn-compare` together with both files, and pass them to
