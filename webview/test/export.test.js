@@ -117,18 +117,33 @@ test('a DMN diff starts with a heading naming both sides', () => {
 });
 
 test('each changed decision is a section with its own changes', () => {
-  const markdown = dmnToMarkdown(dmnChanges, dmnLabels);
+  const sections = new Map(dmnToMarkdown(dmnChanges, dmnLabels).split('### ').slice(1)
+    .map((section) => [ section.split(' (')[0], section ]));
+  const approve = sections.get('Approve loan');
 
-  assert.match(markdown, /### Approve loan \(`Decision_Approve`\) – changed/);
-  assert.match(markdown, /- hit policy: "UNIQUE" → "FIRST"/);
-  assert.match(markdown, /- column added: Region/);
-  assert.match(markdown, /- requirement added: Decision_Bonus/);
-  assert.match(markdown, /- column removed: Score/);
-  assert.match(markdown, /- column changed: Risk class \(label: "Risk level" → "Risk class"\)/);
-  assert.match(markdown, /- expression: "amount \* 2" → "amount \* 3"/);
-  assert.match(markdown, /- name: "Customer" → "Applicant"/);
-  assert.match(markdown, /### Bonus \(`Decision_Bonus`\) – added/);
-  assert.match(markdown, /### Fee \(`Decision_Fee`\) – removed/);
+  assert.match(approve, /^Approve loan \(`Decision_Approve`\) – changed/);
+  assert.match(approve, /- hit policy: "UNIQUE" → "FIRST"/);
+  assert.match(approve, /- column added: Region/);
+  assert.match(approve, /- requirement added: Decision_Bonus/);
+  assert.match(sections.get('Risk'), /- column removed: Score/);
+  assert.match(sections.get('Risk'), /- column changed: Risk class \(label: "Risk level" → "Risk class"\)/);
+  assert.match(sections.get('Limit'), /- expression: "amount \* 2" → "amount \* 3"/);
+  assert.match(sections.get('Applicant'), /- name: "Customer" → "Applicant"/);
+  assert.match(sections.get('Bonus'), /^Bonus \(`Decision_Bonus`\) – added/);
+  assert.match(sections.get('Fee'), /^Fee \(`Decision_Fee`\) – removed/);
+});
+
+test('multi-line names stay on one line', () => {
+  const p = (o, n) => ({ old: o, new: n, changed: o !== n });
+  const markdown = dmnToMarkdown([ {
+    id: 'D', kind: 'changed', name: p('A\nB', 'A\nB'), requirements: { added: [], removed: [] }, literal: null,
+    logicNote: null,
+    table: { hitPolicy: p('UNIQUE', 'UNIQUE'), aggregation: p(null, null), rules: [],
+      columns: [ { id: 'c', kind: 'added', label: p(null, null), expression: p(null, 'x >\n  1'), typeRef: p(null, null) } ] }
+  } ], dmnLabels);
+
+  assert.match(markdown, /### A B \(`D`\) – changed/);
+  assert.match(markdown, /- column added: x > 1$/);
 });
 
 test('rules are listed with their cells', () => {

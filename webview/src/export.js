@@ -111,7 +111,7 @@ export function dmnToMarkdown(changes, labels) {
   }
 
   for (const change of shown) {
-    const name = change.name.new ?? change.name.old;
+    const name = oneLine(change.name.new ?? change.name.old);
     const title = name ? name + ' (`' + change.id + '`)' : '`' + change.id + '`';
 
     lines.push('### ' + title + ' – ' + change.kind, '');
@@ -162,7 +162,12 @@ function decisionLines(change) {
 
 /** The column's label, else its input expression text, else its id. */
 function columnName(column) {
-  return column.label.new ?? column.label.old ?? column.expression.new ?? column.expression.old ?? column.id;
+  return oneLine(column.label.new ?? column.label.old ?? column.expression.new ?? column.expression.old ?? column.id);
+}
+
+/** Whitespace runs, newlines included, as one space, so a name cannot break a heading or a list line. */
+function oneLine(text) {
+  return typeof text === 'string' ? text.replace(/\s+/g, ' ').trim() : text;
 }
 
 function tableLines(table) {
