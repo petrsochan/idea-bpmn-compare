@@ -234,6 +234,20 @@ final class BpmnComparePanel extends JPanel implements Disposable {
     static final String DMN_CONFLICT_MESSAGE =
             "This file is in conflict. Resolve it in the merge window \u2013 the DMN view comes back once the conflict is resolved.";
 
+    /**
+     * What a DMN tab sends while its file is in conflict: the working copy's side, labelled like the file, with
+     * the conflict message and flagged {@code conflict}, so the page says it is in conflict rather than that the
+     * file cannot be read; the other side empty.
+     */
+    static Map<String, Object> dmnConflictPayload(String leftLabel) {
+        Map<String, Object> left = new DiagramSide(null, leftLabel, null, DMN_CONFLICT_MESSAGE, false).toJson();
+        left.put("conflict", true);
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("left", left);
+        payload.put("right", DiagramSide.message("").toJson());
+        return payload;
+    }
+
     /** A DMN tab of a working file has no conflict mode; it only waits for the conflict to be resolved. */
     private boolean dmnConflictAware() {
         return kind == DiagramKind.DMN && file != null && leftSource instanceof BpmnContentSource.Working;
@@ -784,10 +798,7 @@ final class BpmnComparePanel extends JPanel implements Disposable {
         if (dmnConflict) {
             // the page shows a side without diagram as a message in the DRD pane; setStatus would write to
             // the BPMN pane, which is hidden in DMN mode
-            Map<String, Object> notice = new LinkedHashMap<>();
-            notice.put("left", DiagramSide.message(DMN_CONFLICT_MESSAGE).toJson());
-            notice.put("right", DiagramSide.message("").toJson());
-            call(kind.setCall(), notice);
+            call(kind.setCall(), dmnConflictPayload(leftSource.label()));
             return;
         }
         if (inConflict) {

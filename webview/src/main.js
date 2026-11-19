@@ -413,6 +413,10 @@ function goToChange(step) {
   return inDmn() ? dmnView.goToChange(step) : navigation.goToChange(step);
 }
 
+// one listener per button, like F7: the mode decides which view steps
+document.getElementById('change-prev').addEventListener('click', () => goToChange(-1));
+document.getElementById('change-next').addEventListener('click', () => goToChange(1));
+
 function selectElement(id) {
   return inDmn() ? dmnView.selectElement(id) : navigation.selectElement(id);
 }

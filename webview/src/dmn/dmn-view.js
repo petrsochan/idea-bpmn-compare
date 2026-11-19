@@ -5,8 +5,9 @@ import { addBadge, clearDecorations } from '../decorations.js';
 import { dmnToMarkdown } from '../export.js';
 import { KIND_LABEL } from '../format.js';
 import { sendToHost } from '../host.js';
-import { canvasOf, createPane, elementOf, showMessage, viewOf } from '../panes.js';
+import { RESIZED_FIRST, canvasOf, createPane, elementOf, showMessage, viewOf } from '../panes.js';
 import { setBarButtonState, setTip } from '../tooltips.js';
+import { fitWithMargin } from '../zoom.js';
 import { compareDmn, dmnSteps, indexIds } from './compare.js';
 import { parseDmn } from './load.js';
 import { renderDmnList, summaryOf } from './dmn-list.js';
@@ -49,6 +50,13 @@ export function createDmnView({ panes, zoom, filter, changeList, onRendered, rep
 
   let pane = null;
 
+  /**
+   * The DRD shows the fit of its pane, and follows the pane's size with a new fit until the user pans or
+   * zooms; `fitting` while this view moves it itself.
+   */
+  let fitted = false;
+  let fitting = false;
+
   /** DecisionChange[] in step order, and by id. */
   let changes = [];
   let byId = new Map();
@@ -63,6 +71,9 @@ export function createDmnView({ panes, zoom, filter, changeList, onRendered, rep
 
   /** Whether the two sides could be compared; when not, why. */
   let unavailable = '';
+
+  /** The file is in conflict: `unavailable` is the host's message saying so. */
+  let inConflict = false;
 
   /** The working copy could be read: only then is there an XML document to open at an id. */
   let newReadable = false;
@@ -81,11 +92,25 @@ export function createDmnView({ panes, zoom, filter, changeList, onRendered, rep
 
     pane = createPane('drd', DrdViewer);
     pane.shown = document.body.dataset.mode === 'dmn';
+    pane.fit = fit;
     panes.drd = pane;
     zoom.attach(pane);
 
     const eventBus = pane.viewer.get('eventBus');
     eventBus.on('canvas.viewbox.changing', repaint);
+    eventBus.on('canvas.viewbox.changing', () => {
+      if (!fitting) {
+        fitted = false;
+      }
+    });
+
+    // the window, the change list or the pane's own resize corner changed its size: still a fit if it was
+    // one - before diagram-js scrolls the selection back into view, which would count as the user's move
+    eventBus.on('canvas.resized', RESIZED_FIRST - 1, () => {
+      if (fitted) {
+        fit();
+      }
+    });
 
     // a click on the empty canvas is a click on the root element - that selects nothing
     eventBus.on('element.click', (event) => {
@@ -106,6 +131,23 @@ export function createDmnView({ panes, zoom, filter, changeList, onRendered, rep
     });
   }
 
+  /** Fits the DRD into its pane, with room for the strokes and badges at the edges. */
+  function fit() {
+    if (!pane || !pane.loaded || !pane.shown) {
+      return;
+    }
+
+    fitting = true;
+
+    try {
+      fitWithMargin(canvasOf(pane));
+    } finally {
+      fitting = false;
+    }
+
+    fitted = true;
+  }
+
   function drgIdOf(element) {
     const id = element && element.parent && element.businessObject && element.businessObject.id;
 
@@ -119,6 +161,9 @@ export function createDmnView({ panes, zoom, filter, changeList, onRendered, rep
 
     const previousView = payload.preserveView && pane.loaded ? viewOf(pane) : null;
 
+    // drawing anew moves the view; whether it was a fit counts from before
+    const wasFitted = fitted;
+
     labels = {
       left: payload.left && payload.left.label || 'current',
       right: payload.right && payload.right.label || 'revision'
@@ -127,9 +172,13 @@ export function createDmnView({ panes, zoom, filter, changeList, onRendered, rep
     const [ newSide, oldSide ] = await Promise.all([ readSide(payload.left || {}), readSide(payload.right || {}) ]);
     const comparable = (newSide.defs || newSide.missing) && (oldSide.defs || oldSide.missing) && (newSide.defs || oldSide.defs);
 
+    // a file in conflict has no DMN to read: the host says so instead of sending it
+    const conflict = [ newSide, oldSide ].find((side) => side.conflict);
+
     newReadable = !!newSide.defs;
-    unavailable = comparable ? '' : notAvailable(newSide, oldSide);
-    changes = comparable ? compareDmn(oldSide.defs, newSide.defs) : [];
+    inConflict = !!conflict;
+    unavailable = conflict ? conflict.message : comparable ? '' : notAvailable(newSide, oldSide);
+    changes = comparable && !conflict ? compareDmn(oldSide.defs, newSide.defs) : [];
     byId = new Map(changes.map((change) => [ change.id, change ]));
     steps = dmnSteps(changes).map((step) => ({ ...step, kinds: kindsOf(step) }));
     index = new Map([ ...(oldSide.defs ? indexIds(oldSide.defs) : []), ...(newSide.defs ? indexIds(newSide.defs) : []) ]);
@@ -138,12 +187,14 @@ export function createDmnView({ panes, zoom, filter, changeList, onRendered, rep
 
     if (pane.loaded) {
       const canvas = canvasOf(pane);
+      fitted = false;
       canvas.resized();
 
-      if (previousView) {
+      // the user's own view stays while the file is edited; a fit is fitted to what is drawn now
+      if (previousView && !wasFitted) {
         canvas.viewbox(previousView);
       } else {
-        canvas.zoom('fit-viewport', 'auto');
+        fit();
       }
     }
 
@@ -166,6 +217,7 @@ export function createDmnView({ panes, zoom, filter, changeList, onRendered, rep
       return {
         defs: null,
         missing: !!spec.missing,
+        conflict: !!spec.conflict,
         label: spec.label,
         message: spec.error || spec.message || 'Nothing to show',
         isError: !!spec.error
@@ -194,8 +246,11 @@ export function createDmnView({ panes, zoom, filter, changeList, onRendered, rep
     const other = drawn === newSide ? oldSide : newSide;
     const notice = pane.root.querySelector('.notice');
 
+    // with nothing drawn, the pane shows the message of the side the label names
+    const messageSide = newSide.missing ? oldSide : newSide;
+
     pane.drawsNew = drawn === newSide;
-    pane.labelEl.textContent = drawn ? drawn.label || '' : '';
+    pane.labelEl.textContent = (drawn || messageSide).label || '';
     setTip(pane.labelEl, pane.labelEl.textContent);
 
     // the side that is not drawn but could not be read says so above the DRD
@@ -205,7 +260,7 @@ export function createDmnView({ panes, zoom, filter, changeList, onRendered, rep
     if (!drawn) {
       pane.viewer.clear();
       pane.loaded = false;
-      showMessage(pane, newSide.missing ? oldSide.message : newSide.message, newSide.isError || oldSide.isError);
+      showMessage(pane, messageSide.message, newSide.isError || oldSide.isError);
       return;
     }
 
@@ -258,8 +313,11 @@ export function createDmnView({ panes, zoom, filter, changeList, onRendered, rep
       document.querySelector('.chip.' + kind + ' b').textContent = counts[kind];
     }
 
-    document.getElementById('summary-note').textContent = unavailable ? 'Comparison not available'
-      : steps.length ? '' : 'No differences';
+    const note = document.getElementById('summary-note');
+
+    note.textContent = inConflict ? unavailable
+      : unavailable ? 'Comparison not available'
+        : steps.length ? '' : 'No differences';
   }
 
   /** Everything that depends on the filter: DRD markers, change list, table, the step buttons. */
@@ -450,14 +508,6 @@ export function createDmnView({ panes, zoom, filter, changeList, onRendered, rep
 
     return dmnToMarkdown(shown, labels);
   }
-
-  function inDmn() {
-    return document.body.dataset.mode === 'dmn';
-  }
-
-  // the BPMN navigation has nothing to step through in this mode, so these buttons are this view's then
-  document.getElementById('change-prev').addEventListener('click', () => inDmn() && goToChange(-1));
-  document.getElementById('change-next').addEventListener('click', () => inDmn() && goToChange(1));
 
   onlyChangedBox.addEventListener('change', () => {
     onlyChanged = onlyChangedBox.checked;

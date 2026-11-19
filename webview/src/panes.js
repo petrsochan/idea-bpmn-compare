@@ -34,6 +34,9 @@ export function createPane(side, Viewer) {
   };
 }
 
+/** Priority of the listener that forgets the remembered size; above the default of diagram-js (1000). */
+export const RESIZED_FIRST = 3000;
+
 /**
  * The canvas reads the size of its container whenever the view moves – and right after markers changed,
  * that read makes the browser lay out every diagram on the page before it can answer: for large diagrams
@@ -63,15 +66,18 @@ function rememberSize(viewer, container) {
     size = null;
   };
 
-  viewer.get('eventBus').on('canvas.resized', forget);
+  // before anyone else hears of the resize, so whoever fits or scrolls then measures the new size
+  viewer.get('eventBus').on('canvas.resized', RESIZED_FIRST, forget);
 
-  // it also reports the first size it sees, and sizes that did not change: only a different one counts
+  // it also reports the first size it sees, and sizes that did not change: only a different one counts.
+  // A container resized by the page's own layout (not the window) is a resize of the canvas too: diagram-js
+  // keeps a cached viewbox until it is told.
   if (typeof ResizeObserver !== 'undefined') {
     new ResizeObserver((entries) => {
       const { width, height } = entries[entries.length - 1].contentRect;
 
       if (size && (Math.round(width) !== size.width || Math.round(height) !== size.height)) {
-        forget();
+        canvas.resized();
       }
     }).observe(container);
   }

@@ -113,9 +113,6 @@ export function createNavigation({ panes, sync, visibleChanges, onSelect, repain
     }
   }
 
-  document.getElementById('change-prev').addEventListener('click', () => goToChange(-1));
-  document.getElementById('change-next').addEventListener('click', () => goToChange(1));
-
   updateButtons();
 
   return {

@@ -27,6 +27,30 @@ function row(page, ruleId) {
   return page.locator('#dmn-table tr[data-rule-id="' + ruleId + '"]');
 }
 
+/**
+ * The DRD's shapes, connections and badges that are not wholly inside the visible area of its pane, with
+ * where they are: empty when the whole DRD can be seen.
+ */
+function outsideDrdPane(page) {
+  return page.evaluate(() => {
+    const pane = document.querySelector('#pane-drd .canvas').getBoundingClientRect();
+    const parts = [
+      ...document.querySelectorAll('#pane-drd .djs-element:not(.djs-root) > .djs-visual'),
+      ...document.querySelectorAll('#pane-drd .diff-badge')
+    ];
+
+    return parts.map((part) => {
+      const box = part.getBoundingClientRect();
+      const inside = box.left >= pane.left && box.top >= pane.top && box.right <= pane.right && box.bottom <= pane.bottom;
+      const owner = part.closest('[data-element-id], [data-container-id]');
+      const id = owner ? owner.dataset.elementId || owner.dataset.containerId : '?';
+
+      return inside ? null : id + ' ' + [ box.left, box.top, box.right, box.bottom ].map(Math.round).join(',')
+        + ' / pane ' + [ pane.left, pane.top, pane.right, pane.bottom ].map(Math.round).join(',');
+    }).filter(Boolean);
+  });
+}
+
 function withoutDi(xml) {
   return xml.replace(/<dmndi:DMNDI>[\s\S]*<\/dmndi:DMNDI>/, '');
 }
@@ -309,10 +333,90 @@ test.describe('DMN', () => {
     await openDmn(page);
     await expect(row(page, 'R1')).toBeVisible();
 
-    await showDmn(page, { left: { label: 'working copy', message: 'In conflict, resolve it first.' }, right: { label: 'HEAD', message: '' } });
+    await showDmn(page, { left: { label: 'working copy', message: 'Loading working copy…' }, right: { label: 'HEAD', message: '' } });
 
-    await expect(page.locator('#pane-drd .message')).toContainText('In conflict, resolve it first.');
+    await expect(page.locator('#pane-drd .message')).toContainText('Loading working copy…');
     await expect(page.locator('#dmn-table tr[data-rule-id]')).toHaveCount(0);
+  });
+
+  test('a file in conflict says so in the DRD pane, the table area and the summary', async ({ page }) => {
+    const conflict = 'This file is in conflict. Resolve it in the merge window.';
+
+    await openDmn(page);
+    await showDmn(page, {
+      left: { label: 'working copy · loan.dmn', message: conflict, conflict: true },
+      right: { label: null, message: '' }
+    });
+
+    await expect(page.locator('#pane-drd .message')).toHaveText(conflict);
+    await expect(page.locator('#pane-drd .label')).toHaveText('working copy · loan.dmn');
+    await expect(page.locator('#dmn-table .dmn-content')).toHaveText(conflict);
+    await expect(page.locator('#summary-note')).toHaveText(conflict);
+    await expect(page.locator('#dmn-table tr[data-rule-id]')).toHaveCount(0);
+    await expect(page.locator('body')).not.toContainText('cannot be read');
+    await expect(page.locator('body')).not.toContainText('not available');
+  });
+
+  test('the DRD fits into its pane, also after the change list is toggled', async ({ page }) => {
+    await page.setViewportSize({ width: 1400, height: 800 });
+    await openDmn(page);
+
+    expect(await outsideDrdPane(page)).toEqual([]);
+
+    await page.locator('#toggle-changes').click();
+    await expect(page.locator('#changes')).toBeVisible();
+    await expect.poll(() => outsideDrdPane(page)).toEqual([]);
+
+    await page.locator('#toggle-changes').click();
+    await expect.poll(() => outsideDrdPane(page)).toEqual([]);
+  });
+
+  test('a resize keeps the DRD fitted unless the user moved the view', async ({ page }) => {
+    await page.setViewportSize({ width: 1400, height: 800 });
+    await openDmn(page);
+
+    await page.setViewportSize({ width: 1100, height: 600 });
+    await expect.poll(() => outsideDrdPane(page)).toEqual([]);
+
+    // the pane's own resize corner: no window resize, only the pane's size changes
+    await page.locator('#pane-drd').evaluate((pane) => {
+      pane.style.width = '260px';
+      pane.style.flex = '0 0 260px';
+    });
+    await expect.poll(() => outsideDrdPane(page)).toEqual([]);
+
+    // a zoom of the user's own is kept
+    await page.locator('#zoom-in').click();
+    const zoomed = await page.locator('#zoom-reset').textContent();
+    await page.setViewportSize({ width: 1300, height: 700 });
+    await page.waitForTimeout(200);
+    await expect(page.locator('#zoom-reset')).toHaveText(zoomed);
+
+    // Fit fits again, with the margin
+    await page.locator('#zoom-fit').click();
+    expect(await outsideDrdPane(page)).toEqual([]);
+  });
+
+  test('the step buttons have one click listener each', async ({ page }) => {
+    await openDmn(page);
+
+    const client = await page.context().newCDPSession(page);
+    const counts = [];
+
+    for (const id of [ 'change-prev', 'change-next' ]) {
+      const { result } = await client.send('Runtime.evaluate', { expression: 'document.getElementById("' + id + '")' });
+      const { listeners } = await client.send('DOMDebugger.getEventListeners', { objectId: result.objectId });
+      counts.push(listeners.filter((l) => l.type === 'click').length);
+    }
+
+    expect(counts).toEqual([ 1, 1 ]);
+
+    await page.locator('#change-next').click();
+    expect(await selectedChange(page)).toEqual([ STEPS[0] ]);
+    await page.locator('#change-next').click();
+    expect(await selectedChange(page)).toEqual([ STEPS[1] ]);
+    await page.locator('#change-prev').click();
+    expect(await selectedChange(page)).toEqual([ STEPS[0] ]);
   });
 
   test('a missing revision shows everything added', async ({ page }) => {
