@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" id="Definitions_1" name="Approval" namespace="http://example.com/dmn">
+  <decision id="Decision_Approve" name="Approve">
+    <decisionTable id="DecisionTable_1" hitPolicy="FIRST">
+      <input id="Input_1" label="Age">
+        <inputExpression id="InputExpression_1" typeRef="integer"><text>age</text></inputExpression>
+      </input>
+      <input id="Input_2" label="Country">
+        <inputExpression id="InputExpression_2" typeRef="string"><text>country</text></inputExpression>
+      </input>
+      <output id="Output_1" label="Approved" name="approved" typeRef="boolean" />
+      <rule id="Rule_1">
+        <inputEntry id="Rule_1_in1"><text>&lt; 18</text></inputEntry>
+        <inputEntry id="Rule_1_in2"><text></text></inputEntry>
+        <outputEntry id="Rule_1_out1"><text>false</text></outputEntry>
+      </rule>
+      <rule id="Rule_2">
+        <inputEntry id="Rule_2_in1"><text>&gt;= 18</text></inputEntry>
+        <inputEntry id="Rule_2_in2"><text>"CZ"</text></inputEntry>
+        <outputEntry id="Rule_2_out1"><text>true</text></outputEntry>
+      </rule>
+      <rule id="Rule_3">
+        <inputEntry id="Rule_3_in1"><text>&gt;= 18</text></inputEntry>
+        <inputEntry id="Rule_3_in2"><text></text></inputEntry>
+        <outputEntry id="Rule_3_out1"><text>false</text></outputEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+</definitions>
