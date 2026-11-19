@@ -55,6 +55,7 @@ export function toChangeList(changes, newElements = {}, oldElements = {}) {
   }
 
   addExtensionChanges(byId, entry, newElements, oldElements);
+  addLaneChanges(byId, entry, newElements, oldElements);
 
   const list = [ ...byId.values() ];
 
@@ -94,4 +95,82 @@ function addExtensionChanges(byId, entry, newElements, oldElements) {
     // oriented like the differ's attributes: old = revision, new = current
     e.attrs = Object.assign(e.attrs || {}, extensionAttrs);
   }
+}
+
+/**
+ * Adds what bpmn-js-differ does not see either: an element moved to another lane. The differ compares an
+ * element's own properties, and lane membership is kept on the lanes (`flowNodeRef`), so a task moved from
+ * one lane to another - a change of who does it - would only show as moved. It becomes a `changed` entry
+ * with a `lane` attribute, e.g. `lane: "Warehouse" → "Sales"`.
+ */
+function addLaneChanges(byId, entry, newElements, oldElements) {
+  const newLanes = lanesOf(newElements);
+  const oldLanes = lanesOf(oldElements);
+
+  if (!newLanes.size && !oldLanes.size) {
+    return;
+  }
+
+  for (const [ id, newElement ] of Object.entries(newElements)) {
+    if (!oldElements[id] || isLane(newElement)) {
+      continue;
+    }
+
+    const oldLane = oldLanes.get(id);
+    const newLane = newLanes.get(id);
+
+    if (oldLane !== newLane) {
+      const e = entry(id, newElement);
+      e.kinds.add('changed');
+      e.attrs = Object.assign(e.attrs || {}, { lane: { oldValue: oldLane, newValue: newLane } });
+    }
+  }
+}
+
+function isLane(element) {
+  return element && element.$type === 'bpmn:Lane';
+}
+
+/**
+ * The lane each flow node is in, by node id, named from the outermost lane in: `Shop / Packing`. A lane
+ * without a name is called by its id.
+ */
+function lanesOf(elements) {
+  const lanes = Object.values(elements).filter(isLane);
+  const parent = new Map();
+
+  for (const lane of lanes) {
+    for (const child of (lane.childLaneSet && lane.childLaneSet.lanes) || []) {
+      parent.set(child, lane);
+    }
+  }
+
+  const path = (lane) => {
+    const names = [];
+
+    for (let l = lane; l; l = parent.get(l)) {
+      names.unshift((l.name || '').trim() || l.id);
+    }
+
+    return names;
+  };
+
+  const result = new Map();
+  const depth = new Map();
+
+  for (const lane of lanes) {
+    const names = path(lane);
+
+    for (const node of lane.flowNodeRef || []) {
+      const id = node && node.id;
+
+      // a node is listed by its lane and may be by the lanes around it too - the innermost one names it
+      if (id && names.length > (depth.get(id) || 0)) {
+        result.set(id, names.join(' / '));
+        depth.set(id, names.length);
+      }
+    }
+  }
+
+  return result;
 }

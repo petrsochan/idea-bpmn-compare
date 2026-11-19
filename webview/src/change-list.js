@@ -56,7 +56,7 @@ export function createChangeList({ onPick, onToggle }) {
 
       const kind = document.createElement('span');
       kind.className = 'kind ' + visibleKind(change, visibleKinds);
-      kind.textContent = [ ...change.kinds ].map((k) => KIND_LABEL[k]).join(' + ');
+      kind.textContent = KINDS.filter((k) => change.kinds.has(k)).map((k) => KIND_LABEL[k]).join(' + ');
 
       const name = document.createElement('span');
       name.textContent = displayName(change);

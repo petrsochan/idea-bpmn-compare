@@ -5,6 +5,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+- An element moved to another lane is reported as changed, with the lane it moved from and to – `lane: "Warehouse" → "Sales"` – instead of only as moved: moving a task between lanes changes who does it. The element history and the merge view see it the same way.
+- The change list and the badges name the kinds of a change in the same order everywhere, e.g. *Changed + Moved*.
+
 ## [1.3.0]
 
 ### Added

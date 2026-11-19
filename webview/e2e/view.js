@@ -32,6 +32,15 @@ export const REVISION = readFileSync(path.join(here, 'fixtures', 'revision.bpmn'
  */
 export const MERGE_THEIRS = readFileSync(path.join(here, 'fixtures', 'merge-theirs.bpmn'), 'utf8');
 
+/*
+ * A collaboration: pools Customer and Shop, the Shop split into lanes Sales and Warehouse, a message flow
+ * between them. Against collab-revision.bpmn, collab-current.bpmn renames the Shop pool to "Online shop",
+ * moves Task_Pack from the Warehouse lane to Sales, and adds Task_Wait in the Customer pool with the message
+ * flow MF_Confirm from the Shop to it.
+ */
+export const COLLAB_CURRENT = readFileSync(path.join(here, 'fixtures', 'collab-current.bpmn'), 'utf8');
+export const COLLAB_REVISION = readFileSync(path.join(here, 'fixtures', 'collab-revision.bpmn'), 'utf8');
+
 /** The change list of the fixtures, in its order: added, removed, changed, moved. */
 export const ALL_CHANGES = [
   'F_Supplier', 'F_No2', 'Task_Supplier', 'Pay_F3', 'Task_Receipt',

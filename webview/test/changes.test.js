@@ -106,3 +106,51 @@ test('an element only on one side is left to the added and removed buckets', () 
 test('identical extensions on both sides report nothing', () => {
   assert.deepEqual(toChangeList(empty, { Task_1: withListener('same') }, { Task_1: withListener('same') }), []);
 });
+
+// ---- lanes: bpmn-js-differ does not see an element moving to another lane ----
+
+function lane(id, name, ...nodes) {
+  return { id, name, $type: 'bpmn:Lane', flowNodeRef: nodes };
+}
+
+test('an element moved to another lane is changed, with the lane as an attribute', () => {
+  const oldTask = { id: 'Task_Pack', name: 'Pack goods', $type: 'bpmn:Task' };
+  const newTask = { id: 'Task_Pack', name: 'Pack goods', $type: 'bpmn:Task' };
+  const oldElements = { Task_Pack: oldTask, Lane_Sales: lane('Lane_Sales', 'Sales'), Lane_Warehouse: lane('Lane_Warehouse', 'Warehouse', oldTask) };
+  const newElements = { Task_Pack: newTask, Lane_Sales: lane('Lane_Sales', 'Sales', newTask), Lane_Warehouse: lane('Lane_Warehouse', 'Warehouse') };
+
+  const changes = toChangeList({ ...empty, _layoutChanged: { Task_Pack: newTask } }, newElements, oldElements);
+
+  assert.deepEqual(changes.map((c) => c.id), [ 'Task_Pack' ]);
+  assert.deepEqual([ ...changes[0].kinds ], [ 'layout', 'changed' ]);
+  assert.equal(changes[0].kind, 'changed');
+  assert.deepEqual(changes[0].attrs.lane, { oldValue: 'Warehouse', newValue: 'Sales' });
+});
+
+test('an element staying in its lane reports nothing', () => {
+  const oldTask = { id: 'T', $type: 'bpmn:Task' };
+  const newTask = { id: 'T', $type: 'bpmn:Task' };
+
+  assert.deepEqual(toChangeList(empty, { T: newTask, L: lane('L', 'Sales', newTask) }, { T: oldTask, L: lane('L', 'Sales', oldTask) }), []);
+});
+
+test('an element put into a lane for the first time has no old lane', () => {
+  const oldTask = { id: 'T', $type: 'bpmn:Task' };
+  const newTask = { id: 'T', $type: 'bpmn:Task' };
+
+  const [ change ] = toChangeList(empty, { T: newTask, L: lane('L', 'Sales', newTask) }, { T: oldTask });
+
+  assert.deepEqual(change.attrs.lane, { oldValue: undefined, newValue: 'Sales' });
+});
+
+test('nested lanes are named from the outside in, an unnamed one by its id', () => {
+  const oldTask = { id: 'T', $type: 'bpmn:Task' };
+  const newTask = { id: 'T', $type: 'bpmn:Task' };
+  const inner = lane('Lane_Inner', undefined, newTask);
+  const outer = { ...lane('Lane_Outer', 'Shop', newTask), childLaneSet: { lanes: [ inner ] } };
+
+  const [ change ] = toChangeList(empty, { T: newTask, Lane_Outer: outer, Lane_Inner: inner },
+    { T: oldTask, Lane_Outer: lane('Lane_Outer', 'Shop', oldTask) });
+
+  assert.deepEqual(change.attrs.lane, { oldValue: 'Shop', newValue: 'Shop / Lane_Inner' });
+});

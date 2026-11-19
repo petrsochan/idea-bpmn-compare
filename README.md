@@ -24,6 +24,9 @@ Visual comparison of BPMN diagrams with any Git revision, powered by [bpmn.io](h
 - **Camunda / Zeebe extensions** are compared too – execution listeners, input/output mappings, form fields,
   `zeebe:taskDefinition`. `bpmn-js-differ` ignores `extensionElements`, so an edit touching only a Camunda
   listener would otherwise show no change at all.
+- **Lanes** – an element moved to another lane is reported as changed (`lane: "Warehouse" → "Sales"`), not only
+  as moved; bpmn-js-differ alone does not see it. Pools, lanes and message flows are compared like any other
+  element.
 - **Collapsed subprocesses** – a collapsed subprocess with changes inside gets a dashed outline and a badge
   counting them, both in the colour of the most important kind of change inside. Stepping to
   such a change opens the subprocess, and while synchronized both diagrams drill in and out together.

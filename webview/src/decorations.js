@@ -105,7 +105,7 @@ export function decorate(panes, changeList, visibleKinds) {
 
 /** The tooltip of a change's badge: its kinds, its name and what changed. */
 export function tipOf(change, details = describeAttrs(change.attrs)) {
-  return [ ...change.kinds ].map((k) => KIND_LABEL[k]).join(', ') + ': ' + displayName(change)
+  return KINDS.filter((k) => change.kinds.has(k)).map((k) => KIND_LABEL[k]).join(', ') + ': ' + displayName(change)
     + (details ? '\n\n' + details : '');
 }
 
