@@ -1,5 +1,5 @@
 import { KINDS } from './changes.js';
-import { KIND_LABEL, describeAttrs, displayName, typeName } from './format.js';
+import { KIND_LABEL, describeAttrs, displayName, formatValue, typeName } from './format.js';
 import { STATE_LABEL, isOpen } from './merge-changes.js';
 
 const KIND_TITLE = { added: 'Added', removed: 'Removed', changed: 'Changed', layout: 'Moved' };
@@ -91,6 +91,134 @@ export function mergeToMarkdown(entries, states, labels, details) {
   }
 
   return lines.join('\n').trimEnd();
+}
+
+/**
+ * The DMN diff as markdown: one section per changed decision (or other DRG element) with what changed in
+ * it. Unchanged elements are left out; an added or removed one is a heading only.
+ *
+ * @param {object[]} changes DecisionChange[] from compareDmn
+ * @param {{ left: string, right: string }} labels
+ */
+export function dmnToMarkdown(changes, labels) {
+  const lines = [ '## DMN changes', '', '`' + labels.left + '` vs `' + labels.right + '`', '' ];
+  const shown = changes.filter((change) => change.kind !== 'unchanged');
+
+  if (!shown.length) {
+    lines.push('No differences.');
+
+    return lines.join('\n');
+  }
+
+  for (const change of shown) {
+    const name = change.name.new ?? change.name.old;
+    const title = name ? name + ' (`' + change.id + '`)' : '`' + change.id + '`';
+
+    lines.push('### ' + title + ' – ' + change.kind, '');
+
+    if (change.kind === 'changed') {
+      lines.push(...decisionLines(change));
+      lines.push('');
+    }
+  }
+
+  return lines.join('\n').trimEnd();
+}
+
+function arrow(pair) {
+  return formatValue(pair.old) + ' → ' + formatValue(pair.new);
+}
+
+function decisionLines(change) {
+  const lines = [];
+  const { table } = change;
+
+  if (change.name.changed) {
+    lines.push('- name: ' + arrow(change.name));
+  }
+
+  for (const id of change.requirements.added) {
+    lines.push('- requirement added: ' + id);
+  }
+
+  for (const id of change.requirements.removed) {
+    lines.push('- requirement removed: ' + id);
+  }
+
+  if (table) {
+    lines.push(...tableLines(table));
+  }
+
+  if (change.literal?.changed) {
+    lines.push('- expression: ' + arrow(change.literal));
+  }
+
+  if (change.logicNote) {
+    lines.push('- ' + change.logicNote);
+  }
+
+  return lines;
+}
+
+/** The column's label, else its input expression text, else its id. */
+function columnName(column) {
+  return column.label.new ?? column.label.old ?? column.expression.new ?? column.expression.old ?? column.id;
+}
+
+function tableLines(table) {
+  const lines = [];
+
+  if (table.hitPolicy.changed) {
+    lines.push('- hit policy: ' + arrow(table.hitPolicy));
+  }
+
+  if (table.aggregation.changed) {
+    lines.push('- aggregation: ' + arrow(table.aggregation));
+  }
+
+  for (const column of table.columns) {
+    if (column.kind === 'changed') {
+      const parts = [ 'label', 'expression', 'typeRef' ]
+        .filter((part) => column[part].changed)
+        .map((part) => (part === 'typeRef' ? 'type' : part) + ': ' + arrow(column[part]));
+
+      lines.push('- column changed: ' + columnName(column) + ' (' + parts.join('; ') + ')');
+    } else if (column.kind !== 'unchanged') {
+      lines.push('- column ' + column.kind + ': ' + columnName(column));
+    }
+  }
+
+  const stable = new Map(table.columns.filter((c) => c.kind !== 'added' && c.kind !== 'removed').map((c) => [ c.id, c ]));
+
+  for (const rule of table.rules) {
+    if (rule.kinds.has('added')) {
+      lines.push('- rule ' + rule.number + ' added');
+    } else if (rule.kinds.has('removed')) {
+      lines.push('- rule (was ' + rule.oldNumber + ') removed');
+    }
+
+    if (rule.kinds.has('changed')) {
+      const edits = [];
+
+      for (const [ columnId, cell ] of rule.cells) {
+        if (cell.changed && stable.has(columnId)) {
+          edits.push(columnName(stable.get(columnId)) + ': ' + arrow(cell));
+        }
+      }
+
+      if (rule.annotation.changed) {
+        edits.push('annotation: ' + arrow(rule.annotation));
+      }
+
+      lines.push('- rule ' + rule.number + ' changed: ' + edits.join('; '));
+    }
+
+    if (rule.kinds.has('layout')) {
+      lines.push('- rule ' + rule.number + ' moved (was ' + rule.oldNumber + ')');
+    }
+  }
+
+  return lines;
 }
 
 function pushDetails(lines, text) {

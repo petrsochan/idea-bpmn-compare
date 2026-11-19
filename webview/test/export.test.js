@@ -1,7 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { changesToMarkdown, mergeToMarkdown } from '../src/export.js';
+import { readFileSync } from 'node:fs';
+
+import { changesToMarkdown, dmnToMarkdown, mergeToMarkdown } from '../src/export.js';
+import { compareDmn } from '../src/dmn/compare.js';
+import { parseDmn } from '../src/dmn/load.js';
 
 function change(id, kind, name, type, attrs) {
   return { id, kind, kinds: new Set([ kind ]), model: { name, $type: 'bpmn:' + type }, attrs: attrs || null };
@@ -97,4 +101,49 @@ test('a merge lists the one-sided changes with their side', () => {
 
 test('a merge without changes says so', () => {
   assert.match(mergeToMarkdown([], new Map(), mergeLabels, details), /No differences\.$/);
+});
+
+const fixture = (name) => readFileSync(new URL('../e2e/fixtures/' + name, import.meta.url), 'utf8');
+const dmnChanges = compareDmn(
+  (await parseDmn(fixture('dmn-revision.dmn'))).definitions,
+  (await parseDmn(fixture('dmn-current.dmn'))).definitions
+);
+const dmnLabels = { left: 'dmn-revision.dmn', right: 'dmn-current.dmn' };
+
+test('a DMN diff starts with a heading naming both sides', () => {
+  const markdown = dmnToMarkdown(dmnChanges, dmnLabels);
+
+  assert.ok(markdown.startsWith('## DMN changes\n\n`dmn-revision.dmn` vs `dmn-current.dmn`\n\n'));
+});
+
+test('each changed decision is a section with its own changes', () => {
+  const markdown = dmnToMarkdown(dmnChanges, dmnLabels);
+
+  assert.match(markdown, /### Approve loan \(`Decision_Approve`\) – changed/);
+  assert.match(markdown, /- hit policy: "UNIQUE" → "FIRST"/);
+  assert.match(markdown, /- column added: Region/);
+  assert.match(markdown, /- requirement added: Decision_Bonus/);
+  assert.match(markdown, /- column removed: Score/);
+  assert.match(markdown, /- column changed: Risk class \(label: "Risk level" → "Risk class"\)/);
+  assert.match(markdown, /- expression: "amount \* 2" → "amount \* 3"/);
+  assert.match(markdown, /- name: "Customer" → "Applicant"/);
+  assert.match(markdown, /### Bonus \(`Decision_Bonus`\) – added/);
+  assert.match(markdown, /### Fee \(`Decision_Fee`\) – removed/);
+});
+
+test('rules are listed with their cells', () => {
+  const markdown = dmnToMarkdown(dmnChanges, dmnLabels);
+
+  assert.match(markdown, /^- rule 3 changed: Amount: "\[3000\.\.10000\]" → "\[3000\.\.20000\]"$/m);
+  assert.match(markdown, /^- rule 4 added$/m);
+  assert.match(markdown, /^- rule \(was 3\) removed$/m);
+  assert.match(markdown, /^- rule 1 moved \(was 4\)$/m);
+});
+
+test('unchanged decisions are left out', () => {
+  assert.doesNotMatch(dmnToMarkdown(dmnChanges, dmnLabels), /Decision_Score/);
+});
+
+test('a DMN diff without changes says so', () => {
+  assert.ok(dmnToMarkdown([], dmnLabels).endsWith('No differences.'));
 });
