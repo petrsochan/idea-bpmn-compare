@@ -1,0 +1,148 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+Working copy of the DMN diff fixture (compare with dmn-revision.dmn). Changes against the revision:
+  Decision_Approve  changed: hit policy UNIQUE -> FIRST; rule R2 cell edited; R3 removed; R4 added; R5 moved to the top;
+                    input column In_Region added; information requirement on Decision_Bonus added
+  Decision_Risk     changed: input column In_Score removed; label of output Out_Risk changed
+  Decision_Limit    changed: literal expression text changed
+  Decision_Fee      removed (only in the revision)
+  Decision_Bonus    added (only in the working copy)
+  Decision_Score    unchanged
+  Input_Customer    changed: renamed Customer -> Applicant
+Expected step order (DRD top to bottom, left to right, then removed elements):
+  Decision_Approve, Decision_Risk, Decision_Limit, Decision_Bonus, Decision_Score, Input_Customer, Decision_Fee
+-->
+<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" xmlns:dmndi="https://www.omg.org/spec/DMN/20191111/DMNDI/" xmlns:dc="http://www.omg.org/spec/DMN/20180521/DC/" xmlns:di="http://www.omg.org/spec/DMN/20180521/DI/" id="Definitions_Loan" name="Loan" namespace="http://camunda.org/schema/1.0/dmn">
+  <decision id="Decision_Approve" name="Approve loan">
+    <informationRequirement id="Info_Approve_Risk">
+      <requiredDecision href="#Decision_Risk" />
+    </informationRequirement>
+    <informationRequirement id="Info_Approve_Limit">
+      <requiredDecision href="#Decision_Limit" />
+    </informationRequirement>
+    <informationRequirement id="Info_Approve_Bonus">
+      <requiredDecision href="#Decision_Bonus" />
+    </informationRequirement>
+    <decisionTable id="Table_Approve" hitPolicy="FIRST">
+      <input id="In_Amount" label="Amount">
+        <inputExpression id="In_Amount_expr" typeRef="number">
+          <text>amount</text>
+        </inputExpression>
+      </input>
+      <input id="In_Region" label="Region">
+        <inputExpression id="In_Region_expr" typeRef="string">
+          <text>region</text>
+        </inputExpression>
+      </input>
+      <output id="Out_Decision" label="Decision" name="decision" typeRef="string" />
+      <rule id="R5">
+        <inputEntry id="R5_in1"><text>&lt; 0</text></inputEntry>
+        <inputEntry id="R5_in2"><text>-</text></inputEntry>
+        <outputEntry id="R5_out1"><text>"reject"</text></outputEntry>
+      </rule>
+      <rule id="R1">
+        <inputEntry id="R1_in1"><text>&lt; 3000</text></inputEntry>
+        <inputEntry id="R1_in2"><text>-</text></inputEntry>
+        <outputEntry id="R1_out1"><text>"approve"</text></outputEntry>
+      </rule>
+      <rule id="R2">
+        <inputEntry id="R2_in1"><text>[3000..20000]</text></inputEntry>
+        <inputEntry id="R2_in2"><text>-</text></inputEntry>
+        <outputEntry id="R2_out1"><text>"review"</text></outputEntry>
+      </rule>
+      <rule id="R4">
+        <inputEntry id="R4_in1"><text>&gt; 20000</text></inputEntry>
+        <inputEntry id="R4_in2"><text>-</text></inputEntry>
+        <outputEntry id="R4_out1"><text>"reject"</text></outputEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+  <decision id="Decision_Risk" name="Risk">
+    <informationRequirement id="Info_Risk_Customer">
+      <requiredInput href="#Input_Customer" />
+    </informationRequirement>
+    <decisionTable id="Table_Risk">
+      <input id="In_Income" label="Income">
+        <inputExpression id="In_Income_expr" typeRef="number">
+          <text>income</text>
+        </inputExpression>
+      </input>
+      <output id="Out_Risk" label="Risk class" name="risk" typeRef="string" />
+      <rule id="RR1">
+        <inputEntry id="RR1_in1"><text>&lt; 2000</text></inputEntry>
+        <outputEntry id="RR1_out1"><text>"high"</text></outputEntry>
+      </rule>
+      <rule id="RR2">
+        <inputEntry id="RR2_in1"><text>&gt;= 2000</text></inputEntry>
+        <outputEntry id="RR2_out1"><text>"low"</text></outputEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+  <decision id="Decision_Limit" name="Limit">
+    <literalExpression id="Literal_Limit">
+      <text>amount * 3</text>
+    </literalExpression>
+  </decision>
+  <decision id="Decision_Bonus" name="Bonus">
+    <literalExpression id="Literal_Bonus">
+      <text>limit / 10</text>
+    </literalExpression>
+  </decision>
+  <decision id="Decision_Score" name="Score">
+    <decisionTable id="Table_Score">
+      <input id="In_Points" label="Points">
+        <inputExpression id="In_Points_expr" typeRef="number">
+          <text>points</text>
+        </inputExpression>
+      </input>
+      <output id="Out_Score" label="Score" name="score" typeRef="number" />
+      <rule id="S1">
+        <inputEntry id="S1_in1"><text>&lt; 10</text></inputEntry>
+        <outputEntry id="S1_out1"><text>1</text></outputEntry>
+      </rule>
+      <rule id="S2">
+        <inputEntry id="S2_in1"><text>&gt;= 10</text></inputEntry>
+        <outputEntry id="S2_out1"><text>2</text></outputEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+  <inputData id="Input_Customer" name="Applicant" />
+  <dmndi:DMNDI>
+    <dmndi:DMNDiagram id="DMNDiagram_Loan">
+    <dmndi:DMNShape id="Shape_Approve" dmnElementRef="Decision_Approve">
+      <dc:Bounds height="80" width="180" x="300" y="80" />
+    </dmndi:DMNShape>
+    <dmndi:DMNShape id="Shape_Risk" dmnElementRef="Decision_Risk">
+      <dc:Bounds height="80" width="180" x="100" y="240" />
+    </dmndi:DMNShape>
+    <dmndi:DMNShape id="Shape_Limit" dmnElementRef="Decision_Limit">
+      <dc:Bounds height="80" width="180" x="300" y="240" />
+    </dmndi:DMNShape>
+    <dmndi:DMNShape id="Shape_Bonus" dmnElementRef="Decision_Bonus">
+      <dc:Bounds height="80" width="180" x="500" y="240" />
+    </dmndi:DMNShape>
+    <dmndi:DMNShape id="Shape_Score" dmnElementRef="Decision_Score">
+      <dc:Bounds height="80" width="180" x="100" y="400" />
+    </dmndi:DMNShape>
+    <dmndi:DMNShape id="Shape_Customer" dmnElementRef="Input_Customer">
+      <dc:Bounds height="80" width="180" x="300" y="560" />
+    </dmndi:DMNShape>
+    <dmndi:DMNEdge id="Edge_Approve_Risk" dmnElementRef="Info_Approve_Risk">
+      <di:waypoint x="190" y="240" />
+      <di:waypoint x="350" y="160" />
+    </dmndi:DMNEdge>
+    <dmndi:DMNEdge id="Edge_Approve_Limit" dmnElementRef="Info_Approve_Limit">
+      <di:waypoint x="390" y="240" />
+      <di:waypoint x="390" y="160" />
+    </dmndi:DMNEdge>
+    <dmndi:DMNEdge id="Edge_Approve_Bonus" dmnElementRef="Info_Approve_Bonus">
+      <di:waypoint x="590" y="240" />
+      <di:waypoint x="430" y="160" />
+    </dmndi:DMNEdge>
+    <dmndi:DMNEdge id="Edge_Risk_Customer" dmnElementRef="Info_Risk_Customer">
+      <di:waypoint x="390" y="560" />
+      <di:waypoint x="190" y="320" />
+    </dmndi:DMNEdge>
+    </dmndi:DMNDiagram>
+  </dmndi:DMNDI>
+</definitions>

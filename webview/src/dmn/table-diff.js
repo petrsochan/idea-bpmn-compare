@@ -21,7 +21,7 @@ export function normalizeCell(text) {
 }
 
 /** Header-like text (label, expression, type): collapsed whitespace, empty is null. */
-function normalizeText(text) {
+export function normalizeText(text) {
   const normalized = String(text ?? '').trim().replace(/\s+/g, ' ');
   return normalized === '' ? null : normalized;
 }
