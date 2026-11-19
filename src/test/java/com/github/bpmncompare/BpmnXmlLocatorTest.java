@@ -160,4 +160,30 @@ class BpmnXmlLocatorTest {
         assertNull(BpmnXmlLocator.enclosingIdAt(DMN, 0));
         assertNull(BpmnXmlLocator.enclosingIdAt("", 0));
     }
+
+    @Test
+    void enclosingIdIgnoresMarkupInACommentAndInCdata() {
+        String xml = "<a id=\"A\"><!-- <rule id=\"x\"> --><b id=\"B\"><![CDATA[ <rule id=\"y\"> ]]>tail</b></a>";
+        assertEquals("A", BpmnXmlLocator.enclosingIdAt(xml, xml.indexOf("rule id=\"x\"")));
+        assertEquals("B", BpmnXmlLocator.enclosingIdAt(xml, xml.indexOf("tail")));
+    }
+
+    @Test
+    void enclosingIdSeesPastAGreaterThanInAnAttributeValue() {
+        String xml = "<a id=\"A\"><b id=\"B\" expr=\"x > 1\">text</b></a>";
+        assertEquals("B", BpmnXmlLocator.enclosingIdAt(xml, xml.indexOf("text")));
+    }
+
+    @Test
+    void enclosingIdOnAClosingTagIsTheClosedElement() {
+        String xml = "<a id=\"A\"><b id=\"B\">text</b></a>";
+        assertEquals("B", BpmnXmlLocator.enclosingIdAt(xml, xml.indexOf("</b>") + 2));
+    }
+
+    @Test
+    void enclosingIdSurvivesAVeryLongTag() {
+        String xml = "<a id=\"A\"><b " + "x".repeat(50_000) + ">text</b></a>";
+        assertEquals("A", BpmnXmlLocator.enclosingIdAt(xml, xml.length() - 2));
+        assertEquals("A", BpmnXmlLocator.enclosingIdAt(xml, xml.indexOf("xxx") + 25_000));
+    }
 }

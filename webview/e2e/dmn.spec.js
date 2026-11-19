@@ -305,6 +305,16 @@ test.describe('DMN', () => {
     expect(await changeListIds(page)).toHaveLength(30);
   });
 
+  test('a side with a message shows it in the DRD pane', async ({ page }) => {
+    await openDmn(page);
+    await expect(row(page, 'R1')).toBeVisible();
+
+    await showDmn(page, { left: { label: 'working copy', message: 'In conflict, resolve it first.' }, right: { label: 'HEAD', message: '' } });
+
+    await expect(page.locator('#pane-drd .message')).toContainText('In conflict, resolve it first.');
+    await expect(page.locator('#dmn-table tr[data-rule-id]')).toHaveCount(0);
+  });
+
   test('a missing revision shows everything added', async ({ page }) => {
     await openDmn(page, { right: { missing: true, message: 'Not in HEAD' } });
 

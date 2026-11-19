@@ -178,7 +178,7 @@ final class BpmnComparePanel extends JPanel implements Disposable {
                 @Override
                 public void documentChanged(@NotNull DocumentEvent event) {
                     // a file in conflict holds markers, which do not render; the tab shows the conflict instead
-                    if (inConflict) {
+                    if (inConflict || dmnConflict) {
                         return;
                     }
                     documentAlarm.cancelAllRequests();
@@ -782,7 +782,12 @@ final class BpmnComparePanel extends JPanel implements Disposable {
             return;
         }
         if (dmnConflict) {
-            pushStatus("left", DMN_CONFLICT_MESSAGE);
+            // the page shows a side without diagram as a message in the DRD pane; setStatus would write to
+            // the BPMN pane, which is hidden in DMN mode
+            Map<String, Object> notice = new LinkedHashMap<>();
+            notice.put("left", DiagramSide.message(DMN_CONFLICT_MESSAGE).toJson());
+            notice.put("right", DiagramSide.message("").toJson());
+            call(kind.setCall(), notice);
             return;
         }
         if (inConflict) {
@@ -833,7 +838,8 @@ final class BpmnComparePanel extends JPanel implements Disposable {
     }
 
     private void pushStatus(String side, String text) {
-        if (!webView.isReady()) {
+        // in DMN mode the BPMN panes a status is written to are hidden; the DMN conflict notice goes through setDmn
+        if (!webView.isReady() || kind == DiagramKind.DMN) {
             return;
         }
         Map<String, Object> args = new LinkedHashMap<>();

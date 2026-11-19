@@ -36,7 +36,7 @@
       <li><b>Synchronized</b> cursor, hover, pan and zoom between both diagrams.</li>
     </ul>
     Open a <code>.bpmn</code> or <code>.dmn</code> file and switch to the <b>BPMN Diff</b> / <b>DMN Diff</b> tab, or use
-    <b>Compare BPMN with Branch or Commit…</b> from the context menu.
+    <b>Compare Diagram with Branch or Commit…</b> from the context menu.
     <p>
     The plugin is open source under the MIT license.
     Diagram rendering and diffing uses <a href="https://github.com/bpmn-io/bpmn-js">bpmn-js</a>
@@ -67,8 +67,8 @@
     <actions>
         <action id="BpmnCompare.CompareWithRevision"
                 class="com.github.bpmncompare.CompareWithRevisionAction"
-                text="Compare BPMN with Branch or Commit…"
-                description="Show the BPMN diagram side by side with a Git revision and highlight the differences"
+                text="Compare Diagram with Branch or Commit…"
+                description="Show the BPMN or DMN diagram side by side with a Git revision and highlight the differences"
                 icon="AllIcons.Actions.Diff">
             <add-to-group group-id="ProjectViewPopupMenu" anchor="last"/>
             <add-to-group group-id="EditorPopupMenu" anchor="last"/>

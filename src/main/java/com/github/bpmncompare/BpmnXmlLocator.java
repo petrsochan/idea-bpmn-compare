@@ -64,7 +64,7 @@ final class BpmnXmlLocator {
     /** A tag, or a comment, CDATA section or processing instruction, which are told apart by group 1. */
     private static final Pattern MARKUP = Pattern.compile(
             "(<!--.*?-->|<!\\[CDATA\\[.*?]]>|<\\?.*?\\?>|<!(?!--)[^>]*>)"
-                    + "|<(/?)([^\\s/>]+)((?:\"[^\"]*\"|'[^']*'|[^>\"'])*)>", Pattern.DOTALL);
+                    + "|<(/?)([^\\s/>]+)((?:\"[^\"]*+\"|'[^']*+'|[^>\"']++)*+)>", Pattern.DOTALL);
 
     /**
      * Id of the innermost element that contains {@code offset} and carries an {@code id}, or {@code null}.
