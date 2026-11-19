@@ -166,3 +166,21 @@ export function changeListIds(page) {
 export function selectedChange(page) {
   return page.locator('#change-list li.selected').evaluateAll((rows) => rows.map((row) => row.dataset.changeId));
 }
+
+/*
+ * DMN fixtures: dmn-current.dmn (working copy, left) against dmn-revision.dmn (right). The XML comment at the
+ * top of each lists the changes and the step order.
+ */
+export const DMN_CURRENT = readFileSync(path.join(here, 'fixtures', 'dmn-current.dmn'), 'utf8');
+export const DMN_REVISION = readFileSync(path.join(here, 'fixtures', 'dmn-revision.dmn'), 'utf8');
+
+/** Shows the DMN fixtures (or the given sides) and waits until the page has rendered them. */
+export async function showDmn(page, payload = {}) {
+  const full = {
+    left: { xml: DMN_CURRENT, label: 'working copy' },
+    right: { xml: DMN_REVISION, label: 'HEAD' },
+    ...payload
+  };
+
+  await rendered(page, () => page.evaluate((p) => window.bpmnCompare.setDmn(p), full));
+}

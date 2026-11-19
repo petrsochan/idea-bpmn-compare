@@ -4,6 +4,7 @@ import { diff } from './differ.js';
 import { createChangeList } from './change-list.js';
 import { toChangeList } from './changes.js';
 import { decorate, visibleKind } from './decorations.js';
+import { createDmnView } from './dmn/dmn-view.js';
 import { computeHistory, createElementMenu } from './element-menu.js';
 import { changesToMarkdown, mergeToMarkdown } from './export.js';
 import { createExportMenu } from './export-menu.js';
@@ -92,9 +93,15 @@ const exportMenu = createExportMenu({
   panes,
 
   // only what the user can see, so the export matches the change list on screen
-  markdown: () => (inMerge()
-    ? mergeToMarkdown(visibleChanges(), currentMerge.states, currentMerge.labels, mergeDetails)
-    : changesToMarkdown(visibleChanges(), currentLabels))
+  markdown: () => {
+    if (inDmn()) {
+      return dmnView.markdown();
+    }
+
+    return inMerge()
+      ? mergeToMarkdown(visibleChanges(), currentMerge.states, currentMerge.labels, mergeDetails)
+      : changesToMarkdown(visibleChanges(), currentLabels);
+  }
 });
 const elementMenu = createElementMenu({
   panes,
@@ -126,6 +133,15 @@ const mergeView = createMergeView({
   }
 });
 
+const dmnView = createDmnView({
+  panes,
+  zoom,
+  filter,
+  changeList,
+  repaint: repaintFully,
+  onRendered: () => zoom.updateControls()
+});
+
 /** `entries` in the order of `ordered` (the same elements, as they do not change during a merge). */
 function inOrderOf(ordered, entries) {
   const byId = new Map(entries.map((entry) => [ entry.id, entry ]));
@@ -145,6 +161,11 @@ function inMerge() {
   return document.body.dataset.mode === 'merge' && currentMerge;
 }
 
+/** DMN mode: the DMN view steps, selects and exports; the BPMN navigation has nothing to step through. */
+function inDmn() {
+  return document.body.dataset.mode === 'dmn';
+}
+
 /** The attribute lines of a merge entry, as the change list and the export show them. */
 function mergeDetails(entry) {
   const { states, resultChanges } = currentMerge;
@@ -159,6 +180,10 @@ function isMergeEntryVisible(entry) {
 
 /** Changes the user can actually see, in change-list order, so navigation and the chips agree. */
 function visibleChanges() {
+  if (inDmn()) {
+    return [];
+  }
+
   if (inMerge()) {
     return currentMerge.entries.filter(isMergeEntryVisible);
   }
@@ -168,6 +193,11 @@ function visibleChanges() {
 
 /** Everything that depends on which kinds the filter shows. */
 function redrawChanges() {
+  if (inDmn()) {
+    dmnView.redraw();
+    return;
+  }
+
   if (inMerge()) {
     const { entries, states, resultChanges } = currentMerge;
 
@@ -240,6 +270,13 @@ function setDiagrams(payload) {
 
 function setMerge(payload) {
   enqueue('merge', () => sync.quietly(() => mergeView.setMerge(payload)));
+}
+
+function setDmn(payload) {
+  enqueue('dmn', () => {
+    mergeView.setMode('dmn');
+    return dmnView.setDmn(payload);
+  });
 }
 
 function setMergeResult(spec) {
@@ -361,7 +398,7 @@ document.addEventListener('keydown', (event) => {
 
   if (event.key === 'F7') {
     event.preventDefault();
-    navigation.goToChange(event.shiftKey ? -1 : 1);
+    goToChange(event.shiftKey ? -1 : 1);
   } else if (event.key === 'Escape' && elementMenu.isOpen()) {
     event.preventDefault();
     elementMenu.close();
@@ -371,8 +408,22 @@ document.addEventListener('keydown', (event) => {
   }
 });
 
+/** The host API's stepping and selection act on the view of the current mode. */
+function goToChange(step) {
+  return inDmn() ? dmnView.goToChange(step) : navigation.goToChange(step);
+}
+
+function selectElement(id) {
+  return inDmn() ? dmnView.selectElement(id) : navigation.selectElement(id);
+}
+
+function focusElement(id) {
+  return inDmn() ? dmnView.focusElement(id) : navigation.focusElement(id);
+}
+
 const hostApi = {
   setDiagrams,
+  setDmn,
   setMerge,
   setMergeResult,
   setMiddle: mergeView.setMiddle,
@@ -383,9 +434,9 @@ const hostApi = {
   setTheme,
   setStatus,
   setVisibleKinds: filter.set,
-  focusElement: navigation.focusElement,
-  goToChange: navigation.goToChange,
-  selectElement: navigation.selectElement
+  focusElement,
+  goToChange,
+  selectElement
 };
 
 // whatever the host asks for may change the picture

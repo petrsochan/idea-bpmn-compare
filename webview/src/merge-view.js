@@ -80,12 +80,16 @@ export function createMergeView({ panes, sync, zoom, Viewer, onRendered, onEleme
     }
   }
 
-  /** Which panes take part: the merge panes in merge mode, left and right otherwise. */
+  /** Which panes take part: the merge panes in merge mode, the DRD in dmn mode, left and right in diff mode. */
   function setMode(mode) {
     document.body.dataset.mode = mode;
 
     for (const side of [ 'left', 'right' ]) {
-      panes[side].shown = mode !== 'merge';
+      panes[side].shown = mode !== 'merge' && mode !== 'dmn';
+    }
+
+    if (panes.drd) {
+      panes.drd.shown = mode === 'dmn';
     }
 
     if (panes.ours) {

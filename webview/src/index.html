@@ -77,6 +77,20 @@
       <div class="message"></div>
       <div class="ghost-cursor"></div>
     </section>
+    <!-- DMN mode (dmn/dmn-view.js): the DRD as navigation beside the merged table of the decision shown -->
+    <section class="pane" id="pane-drd">
+      <header><span class="side">DRD</span><span class="label"></span><span class="notice"></span></header>
+      <div class="canvas"></div>
+      <div class="message"></div>
+      <div class="ghost-cursor"></div>
+    </section>
+    <section id="dmn-table">
+      <header>
+        <div class="dmn-title"></div>
+        <label class="dmn-only-changed"><input type="checkbox" id="dmn-only-changed">Only changed rules</label>
+      </header>
+      <div class="dmn-content"></div>
+    </section>
   </div>
 
   <aside id="changes" hidden>

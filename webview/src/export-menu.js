@@ -1,11 +1,12 @@
 import { svgToPng, viewerToSvg } from './export.js';
 import { sendToHost } from './host.js';
+import { activePanes } from './panes.js';
 
 /**
  * The Export button and its menu. The host saves or copies what the page sends it.
  *
  * @param {object} options
- * @param {{ left, right }} options.panes
+ * @param {Object<string, object>} options.panes by side; the first active one is exported as SVG / PNG
  * @param {() => string} options.markdown the change list as the user sees it, as Markdown
  */
 export function createExportMenu({ panes, markdown }) {
@@ -23,11 +24,14 @@ export function createExportMenu({ panes, markdown }) {
       return;
     }
 
-    if (!panes.left.loaded) {
+    // the left diagram in diff mode, the DRD in DMN mode
+    const pane = activePanes(panes)[0];
+
+    if (!pane) {
       return;
     }
 
-    const svg = await viewerToSvg(panes.left.viewer);
+    const svg = await viewerToSvg(pane.viewer);
 
     sendToHost({ command, payload: command === 'savePng' ? await svgToPng(svg) : svg });
   }

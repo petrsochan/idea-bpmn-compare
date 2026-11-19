@@ -414,3 +414,112 @@ body[data-merge-result="false"] .middle-switch { display: none; }
    alone would draw it as a quiet grey */
 .djs-shape.merge-conflict .djs-visual > :nth-child(1) { stroke: var(--conflict) !important; stroke-width: 4px !important; stroke-dasharray: none !important; }
 .djs-connection.merge-conflict .djs-visual > path { stroke: var(--conflict) !important; stroke-width: 4px !important; stroke-dasharray: none !important; }
+
+/* ---- DMN mode: the DRD beside the merged table of the decision shown ---- */
+
+body:not([data-mode="dmn"]) #pane-drd,
+body:not([data-mode="dmn"]) #dmn-table,
+body[data-mode="dmn"] #pane-left,
+body[data-mode="dmn"] #pane-right { display: none; }
+
+/* resizable by its corner; the canvas follows (see rememberSize in panes.js) */
+#pane-drd {
+  flex: none;
+  width: 35%;
+  min-width: 160px;
+  max-width: 80%;
+  resize: horizontal;
+  overflow: hidden;
+}
+
+/* dmn-js-drd's own stylesheet is not bundled: its container only needs to fill the canvas */
+#pane-drd .dmn-drd-container { width: 100%; height: 100%; position: relative; }
+/* the definitions' name box and the drill-down buttons belong to the dmn-js editor, not to this view */
+#pane-drd .dmn-definitions,
+#pane-drd .drill-down-overlay { display: none; }
+
+#dmn-table {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--border);
+}
+
+#dmn-table > header {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 3px 8px;
+  border-bottom: 1px solid var(--border);
+}
+#dmn-table .dmn-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; min-width: 0; }
+#dmn-table .dmn-name { font-weight: 600; }
+#dmn-table .dmn-type,
+#dmn-table .dmn-policy,
+#dmn-table .dmn-requirements { color: var(--muted); }
+#dmn-table .dmn-kind { font-weight: 600; }
+#dmn-table .dmn-kind.added { color: var(--added); }
+#dmn-table .dmn-kind.removed { color: var(--removed); }
+#dmn-table .dmn-kind.changed { color: var(--changed); }
+#dmn-table .dmn-only-changed { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; cursor: pointer; }
+
+#dmn-table .dmn-content { flex: 1 1 auto; min-height: 0; overflow: auto; }
+#dmn-table .dmn-note { margin: 8px; color: var(--muted); }
+
+#dmn-table del { color: var(--removed); text-decoration: line-through; }
+#dmn-table ins { color: var(--added); text-decoration: none; }
+
+.dmn-literal {
+  margin: 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  font-family: ui-monospace, Consolas, monospace;
+  white-space: pre-wrap;
+}
+.dmn-literal.added { background: color-mix(in srgb, var(--added) 14%, transparent); }
+.dmn-literal.removed { background: color-mix(in srgb, var(--removed) 14%, transparent); text-decoration: line-through; }
+
+.dmn-rules {
+  border-collapse: collapse;
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 11px;
+}
+.dmn-rules th,
+.dmn-rules td {
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+  white-space: pre-wrap;
+}
+.dmn-rules th { position: sticky; top: 0; background: var(--bg); font-family: -apple-system, "Segoe UI", system-ui, sans-serif; font-size: 12px; cursor: pointer; }
+.dmn-rules .column-expression { color: var(--muted); font-weight: 400; font-family: ui-monospace, Consolas, monospace; font-size: 11px; }
+.dmn-rules .number { color: var(--muted); text-align: right; white-space: nowrap; }
+.dmn-rules td.number .note { display: block; color: var(--layout); font-size: 10px; }
+/* inputs | outputs, as in Camunda Modeler */
+.dmn-rules .first-output { border-left: 3px double var(--fg); }
+.dmn-rules tbody tr { cursor: pointer; }
+.dmn-rules tbody tr:hover { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+
+/* columns: an added one green, a removed one struck through */
+.dmn-rules th.added, .dmn-rules td.added { background: color-mix(in srgb, var(--added) 14%, transparent); }
+.dmn-rules th.removed, .dmn-rules td.removed { color: var(--removed); text-decoration: line-through; }
+.dmn-rules th.changed { box-shadow: inset 0 -2px 0 var(--changed); }
+
+/* rules: added green, removed red and struck through, changed and moved marked at the row's start */
+.dmn-rules tr.added td { background: color-mix(in srgb, var(--added) 14%, transparent); }
+.dmn-rules tr.removed td { background: color-mix(in srgb, var(--removed) 12%, transparent); color: var(--removed); text-decoration: line-through; }
+.dmn-rules tr.changed td.number { box-shadow: inset 3px 0 0 var(--changed); }
+.dmn-rules tr.layout td.number { box-shadow: inset 3px 0 0 var(--layout); }
+.dmn-rules tr.changed.layout td.number { box-shadow: inset 3px 0 0 var(--changed), inset 6px 0 0 var(--layout); }
+.dmn-rules tr.empty td { color: var(--muted); font-family: -apple-system, "Segoe UI", system-ui, sans-serif; }
+
+/* where stepping with F7 is */
+.dmn-rules tr.selected td,
+.dmn-rules th.selected { outline: 2px solid var(--accent); outline-offset: -2px; }
+.dmn-rules tr.selected td { background-color: color-mix(in srgb, var(--accent) 16%, transparent); }
+
+/* the change list: a row per decision above its steps */
+#change-list li.group { display: block; font-weight: 600; background: color-mix(in srgb, var(--fg) 5%, transparent); }
+#change-list li.step { padding-left: 20px; }

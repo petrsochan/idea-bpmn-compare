@@ -1,0 +1,302 @@
+import { expect, test } from '@playwright/test';
+
+import {
+  DMN_CURRENT, DMN_REVISION, callHost, changeListIds, element, openView, selectedChange, sentToHost, showDiagrams, showDmn
+} from './view.js';
+
+/*
+ * The DMN mode: the DRD of the working copy as navigation, the merged table of the decision shown, the change
+ * list grouped by decision. The fixtures' changes and step order are listed at the top of dmn-current.dmn.
+ */
+
+/** The steps of the fixtures, in F7 order: per decision the decision itself, its columns, its rules. */
+const STEPS = [
+  'Decision_Approve', 'In_Region', 'R5', 'R2', 'R3', 'R4',
+  'In_Score', 'Out_Risk',
+  'Decision_Limit', 'Decision_Bonus', 'Input_Customer', 'Decision_Fee'
+];
+
+const DMN_15 = 'https://www.omg.org/spec/DMN/20230324/MODEL/';
+
+async function openDmn(page, payload) {
+  await openView(page);
+  await showDmn(page, payload);
+}
+
+function row(page, ruleId) {
+  return page.locator('#dmn-table tr[data-rule-id="' + ruleId + '"]');
+}
+
+function withoutDi(xml) {
+  return xml.replace(/<dmndi:DMNDI>[\s\S]*<\/dmndi:DMNDI>/, '');
+}
+
+/** A decision of `n` rules; with `changed` every 10th rule's output differs. */
+function bigTable(n, { changed = false } = {}) {
+  const rules = [];
+
+  for (let i = 1; i <= n; i++) {
+    rules.push('<rule id="Big_' + i + '"><inputEntry id="Big_' + i + '_in"><text>' + i + '</text></inputEntry>'
+      + '<outputEntry id="Big_' + i + '_out"><text>"' + (changed && i % 10 === 0 ? 'b' : 'a') + i + '"</text></outputEntry></rule>');
+  }
+
+  return '<?xml version="1.0" encoding="UTF-8"?>\n'
+    + '<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" id="Defs_Big" name="Big" namespace="http://example.com">'
+    + '<decision id="Decision_Big" name="Big"><decisionTable id="Table_Big">'
+    + '<input id="Big_In" label="Value"><inputExpression id="Big_In_expr" typeRef="number"><text>value</text></inputExpression></input>'
+    + '<output id="Big_Out" label="Result" name="result" typeRef="string" />'
+    + rules.join('')
+    + '</decisionTable></decision></definitions>';
+}
+
+test.describe('DMN', () => {
+
+  test('the DRD of the working copy is drawn, changed decisions marked', async ({ page }) => {
+    await openDmn(page);
+
+    await expect(page.locator('body')).toHaveAttribute('data-mode', 'dmn');
+    await expect(element(page, 'drd', 'Decision_Approve')).toHaveClass(/diff-changed/);
+    await expect(element(page, 'drd', 'Decision_Bonus')).toHaveClass(/diff-added/);
+    await expect(element(page, 'drd', 'Decision_Score')).not.toHaveClass(/diff-/);
+    await expect(page.locator('#pane-drd .djs-overlays[data-container-id="Decision_Approve"] .diff-badge')).toHaveCount(1);
+    await expect(page.locator('#pane-left')).toBeHidden();
+  });
+
+  test('clicking a decision shows its merged table', async ({ page }) => {
+    await openDmn(page);
+
+    await element(page, 'drd', 'Decision_Risk').click();
+
+    await expect(page.locator('#dmn-table header')).toContainText('Risk');
+    const removed = page.locator('#dmn-table th[data-column-id="In_Score"]');
+    await expect(removed).toHaveClass(/removed/);
+    expect(await removed.evaluate((th) => getComputedStyle(th).textDecorationLine)).toContain('line-through');
+    await expect(page.locator('#dmn-table th[data-column-id="Out_Risk"]')).toContainText('Risk level');
+    await expect(page.locator('#dmn-table th[data-column-id="Out_Risk"]')).toContainText('Risk class');
+  });
+
+  test('a changed cell shows old and new', async ({ page }) => {
+    await openDmn(page);
+
+    const cell = row(page, 'R2').locator('td:has(del)');
+
+    await expect(cell).toHaveCount(1);
+    await expect(cell.locator('del')).toHaveText('[3000..10000]');
+    await expect(cell).toContainText('[3000..20000]');
+    await expect(page.locator('#dmn-table header')).toContainText('UNIQUE');
+    await expect(page.locator('#dmn-table header')).toContainText('FIRST');
+    await expect(page.locator('#dmn-table header')).toContainText('order matters');
+  });
+
+  test('added, removed and moved rules', async ({ page }) => {
+    await openDmn(page);
+
+    await expect(row(page, 'R4')).toHaveClass(/added/);
+    await expect(row(page, 'R3')).toHaveClass(/removed/);
+    await expect(row(page, 'R3')).toContainText('(was 3)');
+    await expect(row(page, 'R5')).toHaveClass(/layout/);
+    await expect(row(page, 'R5')).toContainText('from 4');
+
+    const order = await page.locator('#dmn-table tr[data-rule-id]').evaluateAll((rows) => rows.map((r) => r.dataset.ruleId));
+    expect(order).toEqual([ 'R5', 'R1', 'R2', 'R3', 'R4' ]);
+  });
+
+  test('F7 steps decision by decision, rules in order', async ({ page }) => {
+    await openDmn(page);
+    const ids = await changeListIds(page);
+
+    expect(ids).toEqual(STEPS);
+
+    const visited = [];
+
+    for (let i = 0; i < ids.length; i++) {
+      await page.keyboard.press('F7');
+      visited.push(...await selectedChange(page));
+    }
+
+    expect(visited).toEqual(ids);
+
+    await page.keyboard.press('Shift+F7');
+    expect(await selectedChange(page)).toEqual([ ids[ids.length - 2] ]);
+  });
+
+  test('the change list groups by decision and a row click scrolls to the rule', async ({ page }) => {
+    await openDmn(page);
+    await page.locator('#toggle-changes').click();
+
+    const groups = page.locator('#change-list li.group');
+    await expect(groups).toHaveCount(6);
+    await expect(groups.first()).toContainText('Approve loan – 1 added, 1 removed, 1 changed, 1 moved');
+
+    await element(page, 'drd', 'Decision_Risk').click();
+    await page.locator('#change-list li[data-change-id="R2"]').click();
+
+    await expect(page.locator('#dmn-table header')).toContainText('Approve loan');
+    await expect(row(page, 'R2')).toHaveClass(/selected/);
+    await expect(row(page, 'R2')).toBeInViewport();
+    expect(await selectedChange(page)).toEqual([ 'R2' ]);
+  });
+
+  test('filter chips count the steps and hide moved rules', async ({ page }) => {
+    await openDmn(page);
+
+    await expect(page.locator('.chip.added b')).toHaveText('3');
+    await expect(page.locator('.chip.removed b')).toHaveText('3');
+    await expect(page.locator('.chip.changed b')).toHaveText('5');
+    await expect(page.locator('.chip.layout b')).toHaveText('1');
+
+    await page.locator('.chip.layout').click();
+
+    const ids = await changeListIds(page);
+    expect(ids).toEqual(STEPS.filter((id) => id !== 'R5'));
+
+    const visited = [];
+
+    for (let i = 0; i < ids.length; i++) {
+      await page.keyboard.press('F7');
+      visited.push(...await selectedChange(page));
+    }
+
+    expect(visited).not.toContain('R5');
+  });
+
+  test('Only changed rules hides unchanged rows and survives a re-render', async ({ page }) => {
+    await openDmn(page);
+
+    await page.locator('#dmn-only-changed').check();
+
+    await expect(row(page, 'R1')).toHaveCount(0);
+    await expect(row(page, 'R2')).toHaveCount(1);
+
+    await showDmn(page);
+
+    await expect(page.locator('#dmn-only-changed')).toBeChecked();
+    await expect(row(page, 'R1')).toHaveCount(0);
+    await expect(row(page, 'R5')).toHaveCount(1);
+  });
+
+  test('Export copies the DMN Markdown', async ({ page }) => {
+    await openDmn(page);
+
+    await page.locator('#export').click();
+    await page.locator('#export-menu li[data-command="copyMarkdown"]').click();
+
+    const [ message ] = await sentToHost(page, 'copyMarkdown');
+    expect(message.payload.startsWith('## DMN changes')).toBe(true);
+    expect(message.payload).toContain('`working copy` vs `HEAD`');
+  });
+
+  test('the DRD is exported as SVG', async ({ page }) => {
+    await openDmn(page);
+
+    await page.locator('#export').click();
+    await page.locator('#export-menu li[data-command="saveSvg"]').click();
+
+    await expect.poll(async () => (await sentToHost(page, 'saveSvg')).length).toBe(1);
+    const [ svg ] = await sentToHost(page, 'saveSvg');
+    expect(svg.payload).toContain('<svg');
+  });
+
+  test('double-clicking a rule asks the host to open its XML', async ({ page }) => {
+    await openDmn(page);
+
+    await row(page, 'R2').dblclick();
+    await element(page, 'drd', 'Decision_Limit').dblclick();
+
+    expect(await sentToHost(page, 'openXml')).toEqual([
+      { command: 'openXml', id: 'R2' },
+      { command: 'openXml', id: 'Decision_Limit' }
+    ]);
+  });
+
+  test('selectElement with an input entry id selects its rule', async ({ page }) => {
+    await openDmn(page);
+
+    await callHost(page, 'selectElement', 'R2_in1');
+
+    await expect(row(page, 'R2')).toHaveClass(/selected/);
+    expect(await selectedChange(page)).toEqual([ 'R2' ]);
+
+    // a rule that did not change, in another decision
+    await callHost(page, 'selectElement', 'RR1_in1');
+
+    await expect(page.locator('#dmn-table header')).toContainText('Risk');
+    await expect(row(page, 'RR1')).toHaveClass(/selected/);
+    await expect(element(page, 'drd', 'Decision_Risk')).toHaveClass(/selected/);
+  });
+
+  test('a file without DRD DI still lists and steps through its decisions', async ({ page }) => {
+    await openDmn(page, {
+      left: { xml: withoutDi(DMN_CURRENT), label: 'working copy' },
+      right: { xml: withoutDi(DMN_REVISION), label: 'HEAD' }
+    });
+
+    expect(await changeListIds(page)).toEqual(STEPS);
+    await expect(page.locator('#pane-drd .message')).toContainText('no DRD');
+
+    await page.keyboard.press('F7');
+    await page.keyboard.press('F7');
+
+    expect(await selectedChange(page)).toEqual([ 'In_Region' ]);
+    await expect(page.locator('#dmn-table th[data-column-id="In_Region"]')).toHaveClass(/selected/);
+  });
+
+  test('an unsupported DMN version is reported on its side', async ({ page }) => {
+    await openDmn(page, {
+      right: { xml: DMN_REVISION.replace('https://www.omg.org/spec/DMN/20191111/MODEL/', DMN_15), label: 'HEAD' }
+    });
+
+    await expect(page.locator('#pane-drd')).toContainText('Unsupported DMN version (namespace ' + DMN_15 + ')');
+    await expect(page.locator('#dmn-table')).toContainText('comparison is not available');
+    await expect(element(page, 'drd', 'Decision_Approve')).toHaveCount(1);
+    await expect(element(page, 'drd', 'Decision_Approve')).not.toHaveClass(/diff-/);
+  });
+
+  test('a removed decision is reached from the change list and shows its logic removed', async ({ page }) => {
+    await openDmn(page);
+    await page.locator('#toggle-changes').click();
+
+    await page.locator('#change-list li[data-change-id="Decision_Fee"]').click();
+
+    await expect(page.locator('#dmn-table header')).toContainText('Fee');
+    await expect(page.locator('#dmn-table .dmn-literal.removed')).toHaveText('amount * 0.01');
+  });
+
+  test('a literal expression decision shows its text old → new instead of a table', async ({ page }) => {
+    await openDmn(page);
+
+    await callHost(page, 'selectElement', 'Decision_Limit');
+
+    await expect(page.locator('#dmn-table .dmn-literal del')).toHaveText('amount * 2');
+    await expect(page.locator('#dmn-table .dmn-literal')).toContainText('amount * 3');
+    await expect(page.locator('#dmn-table table')).toHaveCount(0);
+  });
+
+  test('a table of 300 rules renders', async ({ page }) => {
+    await openDmn(page, {
+      left: { xml: bigTable(300, { changed: true }) },
+      right: { xml: bigTable(300) }
+    });
+
+    expect(await page.locator('#dmn-table tr').count()).toBeGreaterThanOrEqual(300);
+    expect(await changeListIds(page)).toHaveLength(30);
+  });
+
+  test('a missing revision shows everything added', async ({ page }) => {
+    await openDmn(page, { right: { missing: true, message: 'Not in HEAD' } });
+
+    await expect(element(page, 'drd', 'Decision_Approve')).toHaveClass(/diff-added/);
+    await expect(row(page, 'R1')).toHaveClass(/added/);
+  });
+
+  test('switching back to a BPMN diff shows the BPMN panes again', async ({ page }) => {
+    await openDmn(page);
+
+    await showDiagrams(page);
+
+    await expect(page.locator('#pane-left')).toBeVisible();
+    await expect(page.locator('#pane-drd')).toBeHidden();
+    await expect(page.locator('#dmn-table')).toBeHidden();
+    expect(await changeListIds(page)).toContain('Task_Check');
+  });
+});
