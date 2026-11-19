@@ -212,3 +212,28 @@ test('300 rules x 15 columns are compared in under 200 ms', () => {
   assert.equal(d.rules.length, 300);
   assert.ok(elapsed < 200, `took ${elapsed} ms`);
 });
+
+test('whitespace inside an annotation is not a change', async () => {
+  const mk = (description) => base({ rules: [{ id: 'R1', in: ['x'], out: ['"a"'], description }] });
+  const r = rule(diffTable(await table(mk('a  note ')), await table(mk('a note'))), 'R1');
+  assert.equal(r.annotation.changed, false);
+  assert.equal(r.kinds.size, 0);
+});
+
+test('an aggregation change', async () => {
+  const o = await table(base({ hitPolicy: 'COLLECT', aggregation: 'SUM' }));
+  const n = await table(base({ hitPolicy: 'COLLECT', aggregation: 'MAX' }));
+  const d = diffTable(o, n);
+  assert.deepEqual(d.aggregation, { old: 'SUM', new: 'MAX', changed: true });
+  assert.equal(d.hitPolicy.changed, false);
+});
+
+test('consecutive removed rules keep their old order after their predecessor', async () => {
+  const mk = (ids) => base({ rules: ids.map((id) => ({ id, in: [id], out: ['"x"'] })) });
+  const o = await table(mk(['R1', 'R2', 'R3', 'R4']));
+  const n = await table(mk(['R1', 'R4']));
+  const d = diffTable(o, n);
+  assert.deepEqual(d.rules.map((r) => r.id), ['R1', 'R2', 'R3', 'R4']);
+  assert.deepEqual(kinds(d, 'R2'), ['removed']);
+  assert.deepEqual(kinds(d, 'R3'), ['removed']);
+});

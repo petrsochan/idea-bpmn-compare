@@ -178,8 +178,8 @@ export function diffTable(oldTable, newTable) {
     }
 
     const annotation = pair(
-      o ? o.rule.description?.trim() || null : null,
-      n ? n.rule.description?.trim() || null : null
+      o ? normalizeText(o.rule.description) : null,
+      n ? normalizeText(n.rule.description) : null
     );
     if (o && n && annotation.changed) {
       kinds.add('changed');
