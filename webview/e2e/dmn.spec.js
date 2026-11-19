@@ -160,7 +160,7 @@ test.describe('DMN', () => {
     expect(visited).not.toContain('R5');
   });
 
-  test('Only changed rules hides unchanged rows and survives a re-render', async ({ page }) => {
+  test('Only changed rules hides unchanged rows and survives a re-render and a reload', async ({ page }) => {
     await openDmn(page);
 
     await page.locator('#dmn-only-changed').check();
@@ -173,6 +173,27 @@ test.describe('DMN', () => {
     await expect(page.locator('#dmn-only-changed')).toBeChecked();
     await expect(row(page, 'R1')).toHaveCount(0);
     await expect(row(page, 'R5')).toHaveCount(1);
+
+    // remembered in the page's storage, like the filter chips
+    await page.reload();
+    await showDmn(page);
+
+    await expect(page.locator('#dmn-only-changed')).toBeChecked();
+    await expect(row(page, 'R1')).toHaveCount(0);
+    await expect(row(page, 'R2')).toHaveCount(1);
+  });
+
+  test('a rule both changed and moved counts under both chips', async ({ page }) => {
+    // R5 is moved to the top in the working copy; changing its output makes it changed as well
+    const current = DMN_CURRENT.replace('<outputEntry id="R5_out1"><text>"reject"</text>', '<outputEntry id="R5_out1"><text>"deny"</text>');
+
+    await openDmn(page, { left: { xml: current, label: 'working copy' } });
+
+    await expect(row(page, 'R5')).toHaveClass(/changed/);
+    await expect(row(page, 'R5')).toHaveClass(/layout/);
+    await expect(page.locator('.chip.changed b')).toHaveText('6');
+    await expect(page.locator('.chip.layout b')).toHaveText('1');
+    expect((await changeListIds(page)).filter((id) => id === 'R5')).toHaveLength(1);
   });
 
   test('Export copies the DMN Markdown', async ({ page }) => {
@@ -190,6 +211,8 @@ test.describe('DMN', () => {
     await openDmn(page);
 
     await page.locator('#export').click();
+    await expect(page.locator('#export-menu li[data-command="saveSvg"]')).toHaveText('Save DRD as SVG…', { useInnerText: true });
+    await expect(page.locator('#export-menu li[data-command="savePng"]')).toHaveText('Save DRD as PNG…', { useInnerText: true });
     await page.locator('#export-menu li[data-command="saveSvg"]').click();
 
     await expect.poll(async () => (await sentToHost(page, 'saveSvg')).length).toBe(1);
@@ -298,5 +321,8 @@ test.describe('DMN', () => {
     await expect(page.locator('#pane-drd')).toBeHidden();
     await expect(page.locator('#dmn-table')).toBeHidden();
     expect(await changeListIds(page)).toContain('Task_Check');
+
+    await page.locator('#export').click();
+    await expect(page.locator('#export-menu li[data-command="saveSvg"]')).toHaveText('Save left diagram as SVG…', { useInnerText: true });
   });
 });
