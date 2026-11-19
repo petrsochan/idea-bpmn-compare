@@ -38,6 +38,15 @@ final class BpmnXmlLocator {
         return -1;
     }
 
+    /**
+     * Where to put a caret now at {@code caret} to show the element {@code id}: the element's offset, or
+     * {@code -1} when the caret is in that element already (in a conflicted file it may be there twice, and the
+     * caret in either one shows it) or the text has no such element.
+     */
+    static int revealOffset(String xml, int caret, String id) {
+        return id.equals(elementIdAt(xml, caret)) ? -1 : offsetOfElement(xml, id);
+    }
+
     /** Id of the element whose opening tag contains {@code offset}, or {@code null} if there is none. */
     static @Nullable String elementIdAt(String xml, int offset) {
         if (xml.isEmpty()) {

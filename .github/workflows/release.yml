@@ -27,7 +27,7 @@ concurrency:
 jobs:
   release:
     name: Release ${{ inputs.tag || github.ref_name }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     permissions:
       contents: write # create the release
       id-token: write # sign the attestation
@@ -161,7 +161,7 @@ jobs:
     name: Publish to JetBrains Marketplace
     needs: release
     if: github.event_name == 'push'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     environment:
       name: marketplace
       url: https://plugins.jetbrains.com/plugin/34425-bpmn-compare

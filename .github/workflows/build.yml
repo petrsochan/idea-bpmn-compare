@@ -20,7 +20,7 @@ jobs:
   build:
     # the job name is a required status check in the `main` ruleset - keep them in sync
     name: Build plugin
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
 
     steps:
       - name: Checkout

@@ -84,6 +84,37 @@ class BpmnXmlLocatorTest {
         assertNull(BpmnXmlLocator.elementIdAt("no tags here", 5));
     }
 
+    private static final String CONFLICTED = """
+            <bpmn:process id="Process_1">
+            <<<<<<< HEAD
+                <bpmn:task id="Task_1" name="Verify"/>
+            =======
+                <bpmn:task id="Task_1" name="Check"/>
+            >>>>>>> feature
+                <bpmn:endEvent id="End_1"/>
+            </bpmn:process>
+            """;
+
+    @Test
+    void revealMovesTheCaretToTheElementWhenItIsElsewhere() {
+        int caret = CONFLICTED.indexOf("End_1");
+
+        assertEquals(CONFLICTED.indexOf("<bpmn:task"), BpmnXmlLocator.revealOffset(CONFLICTED, caret, "Task_1"));
+    }
+
+    @Test
+    void revealLeavesACaretThatIsAlreadyInTheElement() {
+        // in a conflicted file the element is there twice; the caret in the second one is in it already
+        int caret = CONFLICTED.indexOf("name=\"Check\"");
+
+        assertEquals(-1, BpmnXmlLocator.revealOffset(CONFLICTED, caret, "Task_1"));
+    }
+
+    @Test
+    void revealMovesNothingForAnElementTheTextDoesNotHave() {
+        assertEquals(-1, BpmnXmlLocator.revealOffset(CONFLICTED, 0, "Task_9"));
+    }
+
     @Test
     void elementIdAtClampsAnOffsetPastTheEnd() {
         assertEquals("Definitions_1", BpmnXmlLocator.elementIdAt("<bpmn:definitions id=\"Definitions_1\">", 9999));

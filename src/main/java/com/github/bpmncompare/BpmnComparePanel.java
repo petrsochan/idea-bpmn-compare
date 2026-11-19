@@ -5,7 +5,9 @@ import com.intellij.openapi.Disposable;
 import com.intellij.openapi.application.ApplicationManager;
 import com.intellij.openapi.diagnostic.Logger;
 import com.intellij.openapi.editor.Document;
+import com.intellij.openapi.editor.Editor;
 import com.intellij.openapi.editor.EditorFactory;
+import com.intellij.openapi.editor.ScrollType;
 import com.intellij.openapi.editor.event.CaretEvent;
 import com.intellij.openapi.editor.event.CaretListener;
 import com.intellij.openapi.editor.event.DocumentEvent;
@@ -13,6 +15,9 @@ import com.intellij.openapi.editor.event.DocumentListener;
 import com.intellij.openapi.fileChooser.FileChooserFactory;
 import com.intellij.openapi.fileChooser.FileSaverDescriptor;
 import com.intellij.openapi.fileEditor.FileDocumentManager;
+import com.intellij.openapi.fileEditor.FileEditor;
+import com.intellij.openapi.fileEditor.FileEditorManager;
+import com.intellij.openapi.fileEditor.TextEditor;
 import com.intellij.openapi.fileEditor.OpenFileDescriptor;
 import com.intellij.openapi.ide.CopyPasteManager;
 import com.intellij.openapi.progress.ProgressIndicator;
@@ -100,6 +105,8 @@ final class BpmnComparePanel extends JPanel implements Disposable {
     private final Alarm caretAlarm = new Alarm(Alarm.ThreadToUse.SWING_THREAD, this);
     private final JBCheckBox followCaretBox =
             new JBCheckBox("Follow caret", BpmnCompareSettings.isFollowCaretEnabled());
+    /** The caret is being moved by the diagrams, not by the user. */
+    private boolean revealing;
 
     private final BpmnWebView webView = new BpmnWebView(this, () -> pushAll(false), this::handleHostRequest);
     private boolean initialized;
@@ -313,8 +320,8 @@ final class BpmnComparePanel extends JPanel implements Disposable {
         String payload = String.valueOf(message.get("payload"));
         switch (command) {
             case "openXml" -> onEdt(() -> openXml(String.valueOf(message.get("id"))));
-            // the merge view asks for the merge window's result column, which the tab does not have
-            case "revealInResult" -> { }
+            // the merge view asks for the merge window's result column; the tab of a conflict has the file instead
+            case "revealInResult" -> onEdt(() -> revealInEditor(String.valueOf(message.get("id"))));
             case "elementHistory" -> onEdt(() -> showElementHistory(message));
             case "historyChunk" -> {
                 // not via the EDT: the history's background task is waiting for exactly this
@@ -370,7 +377,7 @@ final class BpmnComparePanel extends JPanel implements Disposable {
         EditorFactory.getInstance().getEventMulticaster().addCaretListener(new CaretListener() {
             @Override
             public void caretPositionChanged(@NotNull CaretEvent event) {
-                if (event.getEditor().getDocument() != document || !followCaretBox.isSelected()) {
+                if (revealing || event.getEditor().getDocument() != document || !followCaretBox.isSelected()) {
                     return;
                 }
                 int offset = event.getEditor().getCaretModel().getOffset();
@@ -378,6 +385,37 @@ final class BpmnComparePanel extends JPanel implements Disposable {
                 caretAlarm.addRequest(() -> selectElementAt(document, offset), CARET_UPDATE_DELAY_MS);
             }
         }, this);
+    }
+
+    /**
+     * In a conflict, with <i>Follow caret</i> on, the element stepped to or clicked in the diagrams gets the
+     * caret of the file's text editors - the other direction of following the caret. The focus stays in the
+     * diagrams, and nothing is selected: the file is the working copy, where a selection would be typed over.
+     */
+    private void revealInEditor(String id) {
+        Document document = documentOfFile();
+        if (!inConflict || !followCaretBox.isSelected() || document == null) {
+            return;
+        }
+        for (FileEditor editor : FileEditorManager.getInstance(project).getAllEditors(file)) {
+            if (!(editor instanceof TextEditor text)) {
+                continue;
+            }
+            Editor xml = text.getEditor();
+            int offset = BpmnXmlLocator.revealOffset(document.getText(), xml.getCaretModel().getOffset(), id);
+            if (offset < 0) {
+                continue;
+            }
+            // the diagrams show the element already; the caret moved by them must not select it again
+            revealing = true;
+            try {
+                xml.getSelectionModel().removeSelection();
+                xml.getCaretModel().moveToOffset(offset);
+            } finally {
+                revealing = false;
+            }
+            xml.getScrollingModel().scrollToCaret(ScrollType.CENTER);
+        }
     }
 
     private void selectElementAt(Document document, int offset) {
@@ -513,7 +551,8 @@ final class BpmnComparePanel extends JPanel implements Disposable {
 
         // pointless without a document to put a caret in
         if (leftSource instanceof BpmnContentSource.Working) {
-            followCaretBox.setToolTipText("Select the element the caret is in while you edit the XML");
+            followCaretBox.setToolTipText("<html>Select the element the caret is in while you edit the XML.<br>"
+                    + "In a conflict also the other way: the element stepped to or clicked gets the caret.</html>");
             followCaretBox.addActionListener(e -> BpmnCompareSettings.setFollowCaretEnabled(followCaretBox.isSelected()));
             controls.add(followCaretBox);
         }

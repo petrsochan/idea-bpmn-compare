@@ -20,7 +20,7 @@ concurrency:
 jobs:
   update:
     name: Bump platformVersion
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     permissions:
       contents: write # push the update branch
       pull-requests: write # open the PR

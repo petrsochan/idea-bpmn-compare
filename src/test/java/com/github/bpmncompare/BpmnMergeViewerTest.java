@@ -10,7 +10,6 @@ import com.intellij.openapi.editor.Editor;
 import com.intellij.openapi.editor.EditorFactory;
 import com.intellij.openapi.util.Disposer;
 import com.intellij.testFramework.TestActionEvent;
-import com.intellij.testFramework.junit5.RunInEdt;
 import com.intellij.testFramework.junit5.TestApplication;
 import com.intellij.ui.jcef.JBCefApp;
 import com.intellij.ui.components.JBLabel;
@@ -39,7 +38,7 @@ import static org.junit.jupiter.api.Assumptions.assumeFalse;
  * tests; JCEF does not run here.
  */
 @TestApplication
-@RunInEdt
+@OnEdt
 class BpmnMergeViewerTest {
 
     private static final String RESULT = """

@@ -5,9 +5,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- **Follow caret in a conflict** – while the BPMN Diff tab shows a conflict, *Follow caret* works both ways: as before the caret in the XML selects its element, and now F7 or a click on an element also puts the caret of the file's XML editor on that element, leaving it where it is when it is already in one of the element's copies between the conflict markers.
+
 ### Changed
 - An element moved to another lane is reported as changed, with the lane it moved from and to – `lane: "Warehouse" → "Sales"` – instead of only as moved: moving a task between lanes changes who does it. The element history and the merge view see it the same way.
 - The change list and the badges name the kinds of a change in the same order everywhere, e.g. *Changed + Moved*.
+- Collapsed pools (participants without a process) and vertical pools and lanes are covered by tests: they are drawn and compared like horizontal ones.
+- The CI and release workflows run on `ubuntu-26.04` instead of `ubuntu-latest`, so a new Ubuntu reaches the build only on purpose, and the tests of the merge window no longer use the platform's deprecated `RunInEdt`.
 
 ## [1.3.0]
 

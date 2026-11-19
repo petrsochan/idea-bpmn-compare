@@ -25,8 +25,8 @@ Visual comparison of BPMN diagrams with any Git revision, powered by [bpmn.io](h
   `zeebe:taskDefinition`. `bpmn-js-differ` ignores `extensionElements`, so an edit touching only a Camunda
   listener would otherwise show no change at all.
 - **Lanes** – an element moved to another lane is reported as changed (`lane: "Warehouse" → "Sales"`), not only
-  as moved; bpmn-js-differ alone does not see it. Pools, lanes and message flows are compared like any other
-  element.
+  as moved; bpmn-js-differ alone does not see it. Pools – collapsed ones and vertical ones too –, lanes and
+  message flows are compared like any other element.
 - **Collapsed subprocesses** – a collapsed subprocess with changes inside gets a dashed outline and a badge
   counting them, both in the colour of the most important kind of change inside. Stepping to
   such a change opens the subprocess, and while synchronized both diagrams drill in and out together.
@@ -54,8 +54,8 @@ Visual comparison of BPMN diagrams with any Git revision, powered by [bpmn.io](h
   ![A merge halfway resolved: ours, the result and theirs above the text merge. The rename of "Check stock" is resolved with ours, "Manual review" - removed by ours, renamed by theirs - is still an open conflict outlined in every diagram, and the Conflicts chip shows 2 of 3 open](docs/images/merge.png)
 - **Conflict in the BPMN Diff tab** – while the file is in conflict (after a merge or rebase on the command line,
   or with the merge window closed unresolved), the tab shows ours | base | theirs from the Git index with the same
-  highlights, and **Resolve…** opens the merge window. Once the conflict is gone the tab compares with the revision
-  again.
+  highlights, and **Resolve…** opens the merge window. With **Follow caret** on, F7 or a click on an element puts
+  the caret of the file's XML editor on it. Once the conflict is gone the tab compares with the revision again.
 - **Diagram ↔ XML** – double-click an element to open the XML editor on it; **Follow caret** (off by default)
   does the reverse and selects the element the caret is in.
 - **Export** – the change list as Markdown into the clipboard, or the left diagram as SVG/PNG with the markers.
