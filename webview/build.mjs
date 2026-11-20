@@ -2,7 +2,7 @@
 // Also writes THIRD-PARTY-NOTICES.txt with the copyright and license text of every bundled npm package,
 // as their licenses (MIT, bpmn.io license, ...) require these notices to ship with the bundle.
 import { build } from 'esbuild';
-import { copyFile, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
@@ -33,6 +33,39 @@ const result = await build({
 
 await copyFile(path.join(here, 'src', 'index.html'), path.join(outDir, 'index.html'));
 await writeFile(path.join(outDir, noticesFile), await thirdPartyNotices(result.metafile));
+
+if (!process.env.NO_MINIFY) {
+  await checkBudget();
+}
+
+/**
+ * Fails the build when the bundle grew past its budget: every IDE window with a diagram loads it, and a dependency
+ * update that pulls in, say, the whole dmn-js editor would otherwise go unnoticed. Raise a budget on purpose, in the
+ * same commit as what made the bundle grow.
+ */
+async function checkBudget() {
+  const budgets = { 'bundle.js': 420 * 1024, 'bundle.css': 50 * 1024 };
+  const over = [];
+
+  for (const [ file, budget ] of Object.entries(budgets)) {
+    const { size } = await stat(path.join(outDir, file));
+    const line = `${ file }: ${ kb(size) } of ${ kb(budget) } budget`;
+
+    console.log(line);
+
+    if (size > budget) {
+      over.push(line);
+    }
+  }
+
+  if (over.length) {
+    throw new Error('The web view outgrew its size budget (build.mjs):\n  ' + over.join('\n  '));
+  }
+}
+
+function kb(bytes) {
+  return (bytes / 1024).toFixed(1) + ' KB';
+}
 
 /** Collects package name, version, license and the full license file of every package in the bundle. */
 async function thirdPartyNotices(metafile) {

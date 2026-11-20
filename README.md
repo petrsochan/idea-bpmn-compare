@@ -109,7 +109,7 @@ jobs:
   diagrams:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0      # the base of the pull request must be there
       - uses: petrsochan/idea-bpmn-compare@main   # pin a release tag or commit
@@ -128,6 +128,31 @@ node webview/cli/diagram-diff.js old.bpmn new.bpmn        # two files
 ```
 
 The report has no pictures – drawing the diagrams needs a browser; open the diff in the IDE for those.
+
+## Limitations
+What the plugin does not do, so you need not look for it:
+
+- **Elements are matched by id.** An element whose id changed – a modeller that regenerates ids, copy and paste –
+  shows as removed and added. The element history follows such a change when exactly one removed element has the
+  type and name of the added one.
+- **Moves of up to 5 px are ignored**, on purpose (see *Moved means moved*). The waypoints of DMN requirement edges
+  are not compared at all; a moved DRD shape is.
+- **Merging happens in the text merge.** The diagrams of a merge show what each side did and where the result
+  stands; there is no accepting a side per element. They help with smaller merges – for a complex one, the text
+  merge is the tool. Conflicts without three text versions (a binary file, a file deleted on one side) get the
+  IDE's own dialog, without diagrams.
+- **A DMN merge shows one side at a time** against the base (ours, the result or theirs), not three tables side
+  by side.
+- **DMN logic other than a decision table** – literal expressions, boxed contexts, the logic of a business knowledge
+  model – is compared as text or reported as changed, with no structured diff of FEEL. DMN 1.4 and 1.5 files are
+  reported as unsupported; 1.1 and 1.2 are migrated to 1.3 first.
+- **The element history reads Git only**, the same 300 commits as the revision chooser, each compared with its first
+  parent.
+- **Another file** picked under *Other file…* is read when picked and on *Refresh*, not on every edit.
+- **The view needs JCEF** (the embedded Chromium of the IDE); without it the tab says so, and the text merge of a
+  merge window works as without the plugin.
+- **The pull request report is text only**, and a pull request from a fork cannot be commented on with the token
+  GitHub gives it.
 
 ## Build
 Requires JDK 21+ and Node.js (npm) – the web part in `webview/` is bundled with esbuild automatically during the build.
@@ -230,6 +255,9 @@ host.
 `docs/screenshots/` holds the two versions of the sample diagram the pictures in `docs/images/` are taken from:
 build the web view, serve `build/generated/webview/bpmn-compare` together with both files, and pass them to
 `window.bpmnCompare.setDiagrams({ left: { xml, label }, right: { xml, label } })` in a browser.
+
+`webview/build.mjs` fails the build when `bundle.js` or `bundle.css` outgrows its size budget (420 KB and
+50 KB minified, printed on every build): raise it on purpose, in the commit that makes the bundle grow.
 
 Tests: `src/test/java/…` (JUnit), `webview/test/` (`node:test`, the pure modules) and `webview/e2e/`
 (Playwright in Chromium, the built page with two test diagrams: rendering, synchronization, subprocess
