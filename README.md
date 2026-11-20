@@ -95,6 +95,40 @@ The IDE remembers the choice for each kind of diff window (commit dialog, Git lo
 there, `.bpmn` files open in the BPMN view straight away – until you switch back to a text diff.
 That is also the way to compare two revisions with each other; the editor tab always has the working copy on the left.
 
+### In a pull request
+The same comparison runs outside of the IDE: the GitHub Action of this repository comments on a pull request
+with the changes it makes to `.bpmn` and `.dmn` files – a line per file with the number of changed elements, the
+change list folded below it, as *Export → Copy change list as Markdown* writes it. A new push replaces the comment.
+
+```yaml
+on: pull_request
+permissions:
+  contents: read
+  pull-requests: write        # for the comment
+jobs:
+  diagrams:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0      # the base of the pull request must be there
+      - uses: petrsochan/idea-bpmn-compare@main   # pin a release tag or commit
+        # with:
+        #   comment: false    # only the step summary and the `report-file` output
+        #   title: Process changes
+```
+
+A pull request from a fork gets a read-only token; the report then stays in the step summary.
+Locally, or in another CI, the command line does the same (Node.js 20+, `npm ci` in `webview/` first):
+
+```
+node webview/cli/diagram-diff.js --git origin/main HEAD   # every diagram changed between two commits
+node webview/cli/diagram-diff.js --git HEAD               # … and the working tree
+node webview/cli/diagram-diff.js old.bpmn new.bpmn        # two files
+```
+
+The report has no pictures – drawing the diagrams needs a browser; open the diff in the IDE for those.
+
 ## Build
 Requires JDK 21+ and Node.js (npm) – the web part in `webview/` is bundled with esbuild automatically during the build.
 
@@ -157,8 +191,14 @@ compatibility is checked by the IntelliJ Plugin Verifier (`./gradlew verifyPlugi
 `src/main/java/com/github/bpmncompare/`
 - `BpmnCompareEditorProvider`, `BpmnCompareEditor` – the **BPMN Diff** editor tab
 - `BpmnDiffTool`, `BpmnDiffViewer` – the same view as a tool in the IDE's own diff windows
-- `BpmnComparePanel` – toolbar, JCEF browser and the bridge in both directions
-- `BpmnContentSource` – where a pane's content comes from: working copy, Git revision, or text from the platform
+- `BpmnComparePanel` – toolbar, JCEF browser and the bridge in both directions; with `RevisionChooser` (the
+  *Compare with* popup), `ConflictMode` (ours | base | theirs while the file is in conflict), `XmlNavigation`
+  (diagram ↔ XML editor, *Follow caret*) and `ExportFiles` (saving SVG/PNG)
+- `BpmnMergeTool`, `BpmnMergeViewer`, `BpmnMergePanel` – the diagrams (DMN: decision tables) above the merge window's
+  text merge
+- `BpmnContentSource` – where a pane's content comes from: working copy, Git revision, another file of the project,
+  or text from the platform
+- `DiagramKind` – BPMN or DMN: the tab name, the page's calls and how to find the element at a caret
 - `DiagramSide` – what a pane shows, and its JSON shape for the page
 - `GitRevisions`, `GitLogParser` – Git access and parsing of the revision chooser entries
 - `BpmnXmlLocator` – element id ↔ offset in the XML, for navigating between diagram and editor
@@ -175,14 +215,17 @@ and the side list), `export-menu.js`, `element-menu.js` (right-click menu, histo
 `host.js` (messages to the IDE). The pure modules they are built from: `changes.js` (change list),
 `extensions.js` (Camunda/Zeebe extension elements), `layout.js` (tolerance for tiny layout shifts),
 `format.js` (names and values), `export.js` (Markdown, SVG, PNG), `planes.js` (changes hidden in
-collapsed subprocesses), `history.js` (what one commit did to one element), `differ.js` (bpmn-js-differ with
-elements matched by id in linear time).
+collapsed subprocesses), `history.js` (what one commit did to one element, followed across a change of its id),
+`differ.js` (bpmn-js-differ with elements matched by id in linear time), `merge-changes.js` (a three-way merge
+classified), `report.js` (the pull request report, also used by `webview/cli/diagram-diff.js` and `action.yml`).
 
 `webview/src/dmn/` – the DMN mode, which the page switches to when the host calls `setDmn`. `load.js` parses
 a `.dmn` file (migrating 1.1/1.2 to 1.3) and reads decisions, tables and the DRD; `table-diff.js` compares two
 decision tables (rules matched by id, columns, hit policy); `compare.js` compares the two files decision by
-decision; `table-view.js` draws the merged table; `dmn-list.js` builds the change list and its Markdown;
-`dmn-view.js` ties them to the DRD navigation, F7 and the host.
+decision, moved DRD shapes included; `merge.js` classifies a three-way merge by steps; `history.js` tells what one
+commit did to a decision, rule or column; `table-view.js` draws the merged table; `dmn-list.js` builds the change
+list; `drd-pane.js` is the DRD viewer; `dmn-view.js` ties them to the DRD navigation, F7, the merge switch and the
+host.
 
 `docs/screenshots/` holds the two versions of the sample diagram the pictures in `docs/images/` are taken from:
 build the web view, serve `build/generated/webview/bpmn-compare` together with both files, and pass them to

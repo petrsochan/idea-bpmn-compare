@@ -126,6 +126,7 @@ val testWebview = tasks.register<Exec>("testWebview") {
     commandLine(npm("test"))
     inputs.dir(webviewDir.dir("src"))
     inputs.dir(webviewDir.dir("test"))
+    inputs.dir(webviewDir.dir("cli"))
     // node --test reports nothing on an up-to-date run, which would hide a genuine regression
     outputs.upToDateWhen { false }
 }

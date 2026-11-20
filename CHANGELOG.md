@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- **Diagram changes in a pull request** – a GitHub Action (`uses: petrsochan/idea-bpmn-compare@…`) comments on a pull request with the changes it makes to `.bpmn` and `.dmn` files, compared like the plugin compares them, and replaces the comment on every push. The same report from the command line: `node webview/cli/diagram-diff.js --git origin/main HEAD`.
 - **Compare with another file** from the editor tab: *Other file…* in the *Compare with* list puts another `.bpmn` (or `.dmn`) file of the project on the right instead of a revision, with the history of its own elements in the element menu. Picking a revision afterwards compares with the file's own revision again.
 - **Moved decisions in the DRD** – a decision, input data or knowledge model whose shape moved or was resized by more than 5 px is reported as *Moved*, like a moved BPMN element: marked in the DRD, a step of F7 and counted by the *Moved* chip.
 - **History of a decision, rule or column** – right-click a decision in the DRD, or a rule or column of a DMN decision table, for the commits that changed it, with what each did (`Changed: Amount: [3000..10000] → [3000..20000]`, `Moved: rule 4 → 1`, for a decision how many of its rules and columns changed). A click opens that commit's DMN diff with the element selected.

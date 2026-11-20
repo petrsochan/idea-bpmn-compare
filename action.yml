@@ -1,0 +1,93 @@
+name: BPMN Compare report
+description: >-
+  Comments on a pull request with the changes it makes to BPMN and DMN files, compared like the BPMN Compare
+  IntelliJ plugin compares them.
+author: petrsochan
+branding:
+  icon: git-pull-request
+  color: blue
+
+inputs:
+  base:
+    description: The commit to compare from. Defaults to the base of the pull request.
+    default: ${{ github.event.pull_request.base.sha }}
+  head:
+    description: The commit to compare to. Defaults to the head of the pull request.
+    default: ${{ github.event.pull_request.head.sha }}
+  comment:
+    description: >-
+      Post the report as a comment on the pull request, replacing the previous report (needs the
+      pull-requests write permission). With "false" the report is only written to the step summary and the output.
+    default: "true"
+  title:
+    description: Heading of the report.
+    default: Diagram changes
+  github-token:
+    description: Token for posting the comment.
+    default: ${{ github.token }}
+
+outputs:
+  report-file:
+    description: Path of the Markdown report.
+    value: ${{ steps.report.outputs.file }}
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Node.js
+      uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      with:
+        node-version: 24
+
+    - name: Install the comparison
+      shell: bash
+      working-directory: ${{ github.action_path }}/webview
+      run: npm ci --omit=dev --no-audit --no-fund --ignore-scripts
+
+    # the inputs go through the environment, never into the script text
+    - name: Compare the diagrams
+      id: report
+      shell: bash
+      env:
+        BASE: ${{ inputs.base }}
+        HEAD: ${{ inputs.head }}
+        TITLE: ${{ inputs.title }}
+        CLI: ${{ github.action_path }}/webview/cli/diagram-diff.js
+      run: |
+        set -euo pipefail
+        if [ -z "$BASE" ] || [ -z "$HEAD" ]; then
+          echo "::error::No commits to compare: set the base and head inputs outside of a pull_request event."
+          exit 1
+        fi
+        file="$RUNNER_TEMP/bpmn-compare-report.md"
+        node "$CLI" --git "$BASE" "$HEAD" --title "$TITLE" > "$file"
+        cat "$file" >> "$GITHUB_STEP_SUMMARY"
+        echo "file=$file" >> "$GITHUB_OUTPUT"
+
+    - name: Comment on the pull request
+      if: inputs.comment == 'true' && github.event.pull_request.number
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        PR: ${{ github.event.pull_request.number }}
+        REPO: ${{ github.repository }}
+        FILE: ${{ steps.report.outputs.file }}
+      run: |
+        set -uo pipefail
+        marker='<!-- bpmn-compare-report -->'
+        existing=$(gh api "repos/$REPO/issues/$PR/comments" --paginate \
+          --jq ".[] | select(.body | startswith(\"$marker\")) | .id" | head -n 1)
+        if [ -n "$existing" ]; then
+          gh api -X PATCH "repos/$REPO/issues/comments/$existing" -F "body=@$FILE" > /dev/null
+        elif grep -q 'No BPMN or DMN file changed.' "$FILE"; then
+          echo "No diagram changed - nothing to comment."
+          exit 0
+        else
+          gh api -X POST "repos/$REPO/issues/$PR/comments" -F "body=@$FILE" > /dev/null
+        fi
+        # a pull request from a fork gets a read-only token: the report stays in the step summary
+        status=$?
+        if [ $status -ne 0 ]; then
+          echo "::warning::Could not comment on the pull request (a fork's read-only token?) - the report is in the step summary."
+        fi
+        exit 0
