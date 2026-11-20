@@ -1,14 +1,12 @@
-import DrdNavigatedViewer from 'dmn-js-drd/lib/NavigatedViewer';
-
 import { KINDS } from '../changes.js';
 import { addBadge, clearDecorations } from '../decorations.js';
 import { dmnToMarkdown } from '../export.js';
 import { KIND_LABEL } from '../format.js';
 import { sendToHost } from '../host.js';
-import { RESIZED_FIRST, canvasOf, createPane, elementOf, showMessage, viewOf } from '../panes.js';
-import { setBarButtonState, setTip } from '../tooltips.js';
-import { fitWithMargin } from '../zoom.js';
+import { canvasOf, elementOf } from '../panes.js';
+import { setBarButtonState } from '../tooltips.js';
 import { compareDmn, dmnSteps, indexIds } from './compare.js';
+import { createDrdPane } from './drd-pane.js';
 import { parseDmn } from './load.js';
 import { renderDmnList, summaryOf } from './dmn-list.js';
 import { decisionName, renderHeader, renderNote, renderTable } from './table-view.js';
@@ -20,18 +18,6 @@ import { decisionName, renderHeader, renderNote, renderTable } from './table-vie
  */
 
 const ONLY_CHANGED_KEY = 'bpmnCompare.dmnOnlyChanged';
-
-const NO_DRD = 'This file has no DRD (no diagram information) – the change list steps through its decisions.';
-
-/**
- * The DRD viewer of dmn-js, standalone: it is a diagram-js Diagram that draws given definitions with
- * `open(definitions)`. Its drill-down buttons would open the table editor of dmn-js, which this page does not
- * have (the merged table replaces it), so they are switched off. A plain function returning the viewer, so
- * createPane can construct it with `new` like the bpmn-js viewer.
- */
-function DrdViewer(options) {
-  return new DrdNavigatedViewer({ ...options, drillDown: { enabled: false } });
-}
 
 /**
  * @param {object} options
@@ -48,14 +34,20 @@ export function createDmnView({ panes, zoom, filter, changeList, onRendered, rep
   const content = document.querySelector('#dmn-table .dmn-content');
   const onlyChangedBox = document.getElementById('dmn-only-changed');
 
-  let pane = null;
+  const drd = createDrdPane({
+    panes,
+    zoom,
+    repaint,
+    isDecision: (id) => index.has(id) && index.get(id).decisionId === id,
+    onClick: (id) => select(id),
 
-  /**
-   * The DRD shows the fit of its pane, and follows the pane's size with a new fit until the user pans or
-   * zooms; `fitting` while this view moves it itself.
-   */
-  let fitted = false;
-  let fitting = false;
+    // a past revision has no document to open: only the working copy's DRD answers a double-click
+    onDblClick: (id) => {
+      if (newReadable) {
+        sendToHost({ command: 'openXml', id });
+      }
+    }
+  });
 
   /** DecisionChange[] in step order, and by id. */
   let changes = [];
@@ -85,84 +77,9 @@ export function createDmnView({ panes, zoom, filter, changeList, onRendered, rep
   let onlyChanged = loadOnlyChanged();
   onlyChangedBox.checked = onlyChanged;
 
-  function ensurePane() {
-    if (pane) {
-      return;
-    }
-
-    pane = createPane('drd', DrdViewer);
-    pane.shown = document.body.dataset.mode === 'dmn';
-    pane.fit = fit;
-    panes.drd = pane;
-    zoom.attach(pane);
-
-    const eventBus = pane.viewer.get('eventBus');
-    eventBus.on('canvas.viewbox.changing', repaint);
-    eventBus.on('canvas.viewbox.changing', () => {
-      if (!fitting) {
-        fitted = false;
-      }
-    });
-
-    // the window, the change list or the pane's own resize corner changed its size: still a fit if it was
-    // one - before diagram-js scrolls the selection back into view, which would count as the user's move
-    eventBus.on('canvas.resized', RESIZED_FIRST - 1, () => {
-      if (fitted) {
-        fit();
-      }
-    });
-
-    // a click on the empty canvas is a click on the root element - that selects nothing
-    eventBus.on('element.click', (event) => {
-      const id = drgIdOf(event.element);
-
-      if (id) {
-        select(id);
-      }
-    });
-
-    // a past revision has no document to open: only the working copy's DRD answers a double-click
-    eventBus.on('element.dblclick', (event) => {
-      const id = drgIdOf(event.element);
-
-      if (id && newReadable && pane.drawsNew) {
-        sendToHost({ command: 'openXml', id });
-      }
-    });
-  }
-
-  /** Fits the DRD into its pane, with room for the strokes and badges at the edges. */
-  function fit() {
-    if (!pane || !pane.loaded || !pane.shown) {
-      return;
-    }
-
-    fitting = true;
-
-    try {
-      fitWithMargin(canvasOf(pane));
-    } finally {
-      fitting = false;
-    }
-
-    fitted = true;
-  }
-
-  function drgIdOf(element) {
-    const id = element && element.parent && element.businessObject && element.businessObject.id;
-
-    return id && index.has(id) && index.get(id).decisionId === id ? id : null;
-  }
-
   /** Renders `{ left, right, preserveView? }`, each side like a side of setDiagrams. */
   async function setDmn(payload) {
-    ensurePane();
-    pane.shown = true;
-
-    const previousView = payload.preserveView && pane.loaded ? viewOf(pane) : null;
-
-    // drawing anew moves the view; whether it was a fit counts from before
-    const wasFitted = fitted;
+    drd.ensure();
 
     labels = {
       left: payload.left && payload.left.label || 'current',
@@ -183,20 +100,7 @@ export function createDmnView({ panes, zoom, filter, changeList, onRendered, rep
     steps = dmnSteps(changes).map((step) => ({ ...step, kinds: kindsOf(step) }));
     index = new Map([ ...(oldSide.defs ? indexIds(oldSide.defs) : []), ...(newSide.defs ? indexIds(newSide.defs) : []) ]);
 
-    await drawDrd(newSide, oldSide);
-
-    if (pane.loaded) {
-      const canvas = canvasOf(pane);
-      fitted = false;
-      canvas.resized();
-
-      // the user's own view stays while the file is edited; a fit is fitted to what is drawn now
-      if (previousView && !wasFitted) {
-        canvas.viewbox(previousView);
-      } else {
-        fit();
-      }
-    }
+    await drd.draw(newSide, oldSide, { preserveView: !!payload.preserveView });
 
     // a new file starts at its first change; an edit of the same one keeps the place
     if (!payload.preserveView || !byId.has(shownDecisionId)) {
@@ -238,43 +142,6 @@ export function createDmnView({ panes, zoom, filter, changeList, onRendered, rep
 
     return 'The comparison is not available'
       + (unreadable.length ? ': ' + unreadable.map(([ , label ]) => label).join(' and ') + ' cannot be read.' : '.');
-  }
-
-  /** The working copy's DRD, or the revision's when the working copy is missing or unreadable. */
-  async function drawDrd(newSide, oldSide) {
-    const drawn = newSide.defs ? newSide : oldSide.defs ? oldSide : null;
-    const other = drawn === newSide ? oldSide : newSide;
-    const notice = pane.root.querySelector('.notice');
-
-    // with nothing drawn, the pane shows the message of the side the label names
-    const messageSide = newSide.missing ? oldSide : newSide;
-
-    pane.drawsNew = drawn === newSide;
-    pane.labelEl.textContent = (drawn || messageSide).label || '';
-    setTip(pane.labelEl, pane.labelEl.textContent);
-
-    // the side that is not drawn but could not be read says so above the DRD
-    notice.textContent = drawn && other.isError ? (other.label ? other.label + ': ' : '') + other.message : '';
-    setTip(notice, notice.textContent);
-
-    if (!drawn) {
-      pane.viewer.clear();
-      pane.loaded = false;
-      showMessage(pane, messageSide.message, newSide.isError || oldSide.isError);
-      return;
-    }
-
-    try {
-      await pane.viewer.open(drawn.defs);
-      pane.loaded = true;
-      showMessage(pane, '');
-    } catch (err) {
-      pane.viewer.clear();
-      pane.loaded = false;
-
-      const message = err && err.message || String(err);
-      showMessage(pane, /dmndi|no diagram/i.test(message) ? NO_DRD : 'Cannot render the DRD:\n' + message, false);
-    }
   }
 
   /** The kinds a step shows as: a rule's own kinds, otherwise its one kind. */
@@ -329,7 +196,9 @@ export function createDmnView({ panes, zoom, filter, changeList, onRendered, rep
   }
 
   function decorate() {
-    if (!pane || !pane.loaded) {
+    const pane = drd.loaded;
+
+    if (!pane) {
       return;
     }
 
@@ -443,33 +312,8 @@ export function createDmnView({ panes, zoom, filter, changeList, onRendered, rep
     }
   }
 
-  /** Selects the decision in the DRD and, when `reveal`, brings it into view if it is outside. */
   function selectInDrd(decisionId, reveal) {
-    if (!pane || !pane.loaded) {
-      return;
-    }
-
-    const element = decisionId && elementOf(pane, decisionId);
-
-    pane.viewer.get('selection').select(element || null);
-
-    if (!element || !reveal) {
-      return;
-    }
-
-    const canvas = canvasOf(pane);
-    const box = canvas.viewbox();
-    const inside = element.x >= box.x && element.y >= box.y
-      && element.x + element.width <= box.x + box.width && element.y + element.height <= box.y + box.height;
-
-    if (!inside) {
-      canvas.viewbox({
-        x: element.x + element.width / 2 - box.width / 2,
-        y: element.y + element.height / 2 - box.height / 2,
-        width: box.width,
-        height: box.height
-      });
-    }
+    drd.select(decisionId, reveal);
   }
 
   /** Steps to the next (+1) or previous (-1) visible step, wrapping around. */

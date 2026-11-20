@@ -5,42 +5,19 @@ import com.intellij.openapi.Disposable;
 import com.intellij.openapi.application.ApplicationManager;
 import com.intellij.openapi.diagnostic.Logger;
 import com.intellij.openapi.editor.Document;
-import com.intellij.openapi.editor.Editor;
-import com.intellij.openapi.editor.EditorFactory;
-import com.intellij.openapi.editor.ScrollType;
-import com.intellij.openapi.editor.event.CaretEvent;
-import com.intellij.openapi.editor.event.CaretListener;
 import com.intellij.openapi.editor.event.DocumentEvent;
 import com.intellij.openapi.editor.event.DocumentListener;
-import com.intellij.openapi.fileChooser.FileChooserFactory;
-import com.intellij.openapi.fileChooser.FileSaverDescriptor;
-import com.intellij.openapi.fileEditor.FileDocumentManager;
-import com.intellij.openapi.fileEditor.FileEditor;
-import com.intellij.openapi.fileEditor.FileEditorManager;
-import com.intellij.openapi.fileEditor.TextEditor;
-import com.intellij.openapi.fileEditor.OpenFileDescriptor;
 import com.intellij.openapi.ide.CopyPasteManager;
 import com.intellij.openapi.progress.ProgressIndicator;
 import com.intellij.openapi.progress.Task;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.ui.Messages;
-import com.intellij.openapi.ui.popup.JBPopupFactory;
-import com.intellij.openapi.ui.popup.ListSeparator;
-import com.intellij.openapi.ui.popup.PopupStep;
-import com.intellij.openapi.ui.popup.util.BaseListPopupStep;
 import com.intellij.dvcs.repo.VcsRepositoryManager;
 import com.intellij.dvcs.repo.VcsRepositoryMappingListener;
 import com.intellij.openapi.util.Disposer;
-import com.intellij.openapi.util.text.StringUtil;
 import com.intellij.openapi.vcs.AbstractVcsHelper;
-import com.intellij.openapi.vcs.FileStatus;
-import com.intellij.openapi.vcs.FileStatusListener;
-import com.intellij.openapi.vcs.FileStatusManager;
-import com.intellij.openapi.vcs.VcsException;
-import com.intellij.openapi.vfs.VfsUtil;
 import com.intellij.openapi.vfs.VfsUtilCore;
 import com.intellij.openapi.vfs.VirtualFile;
-import com.intellij.openapi.vfs.VirtualFileWrapper;
 import com.intellij.ui.JBColor;
 import com.intellij.ui.awt.RelativePoint;
 import com.intellij.ui.components.JBCheckBox;
@@ -57,11 +34,7 @@ import org.jetbrains.annotations.Nullable;
 import javax.swing.*;
 import java.awt.*;
 import java.awt.datatransfer.StringSelection;
-import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.Base64;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -79,7 +52,6 @@ final class BpmnComparePanel extends JPanel implements Disposable {
     private static final Logger LOG = Logger.getInstance(BpmnComparePanel.class);
     private static final int DOCUMENT_UPDATE_DELAY_MS = 600;
     private static final int GIT_UPDATE_DELAY_MS = 400;
-    private static final int CARET_UPDATE_DELAY_MS = 250;
 
     private final Project project;
     private final DiagramKind kind;
@@ -93,23 +65,15 @@ final class BpmnComparePanel extends JPanel implements Disposable {
     private final JButton revisionButton = new JButton();
     private final JBLabel compareWith = new JBLabel("Compare with:");
     private final JButton resolveButton = new JButton("Resolve…");
-    /** The file is in conflict and the tab shows its stages instead of the comparison. */
-    private boolean inConflict;
-    /** A DMN file in conflict: the DRD pane shows a notice instead of the tables, which would not parse. */
-    private boolean dmnConflict;
-    private @Nullable ConflictStages.Sides conflictSides;
-    /** Only the newest loading of the stages counts. */
-    private int conflictRequest;
+    /** While the file is in conflict the tab shows its stages instead of the comparison; {@code null} if it cannot. */
+    private final @Nullable ConflictMode conflict;
     private final JBCheckBox syncBox = new JBCheckBox("Synchronize mouse & view", BpmnCompareSettings.isSyncEnabled());
     private final Alarm documentAlarm = new Alarm(Alarm.ThreadToUse.SWING_THREAD, this);
     /** Separate from {@link #documentAlarm} so an edit and a repository change cannot cancel each other. */
     private final Alarm gitAlarm = new Alarm(Alarm.ThreadToUse.SWING_THREAD, this);
-    /** Dragging the caret must not flood JCEF with one call per position. */
-    private final Alarm caretAlarm = new Alarm(Alarm.ThreadToUse.SWING_THREAD, this);
     private final JBCheckBox followCaretBox =
             new JBCheckBox("Follow caret", BpmnCompareSettings.isFollowCaretEnabled());
-    /** The caret is being moved by the diagrams, not by the user. */
-    private boolean revealing;
+    private final XmlNavigation xml;
 
     private final BpmnWebView webView = new BpmnWebView(this, () -> pushAll(false), this::handleHostRequest);
     private boolean initialized;
@@ -151,6 +115,15 @@ final class BpmnComparePanel extends JPanel implements Disposable {
         this.rightSource = right;
         this.leftSide = DiagramSide.message("Loading " + left.label() + "…");
         this.rightSide = DiagramSide.message("Loading " + right.label() + "…");
+        this.xml = new XmlNavigation(project, file, kind, this, followCaretBox::isSelected, id -> {
+            if (webView.isReady()) {
+                call("selectElement", id);
+            }
+        });
+        // only the editor tab of a file follows its conflict; a diff window shows what it was asked to
+        this.conflict = file != null && left instanceof BpmnContentSource.Working && right.revision() != null
+                ? new ConflictMode(project, file, conflictCallbacks(), this::onEdt)
+                : null;
         add(createToolbar(), BorderLayout.NORTH);
         Disposer.register(this, webView);
     }
@@ -172,20 +145,20 @@ final class BpmnComparePanel extends JPanel implements Disposable {
         revalidate();
 
         // only a live working copy changes under us; the fixed content of a diff window does not
-        Document document = leftSource instanceof BpmnContentSource.Working ? documentOfFile() : null;
+        Document document = leftSource instanceof BpmnContentSource.Working ? xml.document() : null;
         if (document != null) {
             document.addDocumentListener(new DocumentListener() {
                 @Override
                 public void documentChanged(@NotNull DocumentEvent event) {
                     // a file in conflict holds markers, which do not render; the tab shows the conflict instead
-                    if (inConflict || dmnConflict) {
+                    if (inConflict()) {
                         return;
                     }
                     documentAlarm.cancelAllRequests();
                     documentAlarm.addRequest(() -> reloadSide(Side.LEFT, leftSource, true), DOCUMENT_UPDATE_DELAY_MS);
                 }
             }, this);
-            followTheCaret(document);
+            xml.followCaretIn(document, this);
         }
 
         subscribeToGitChanges();
@@ -195,28 +168,10 @@ final class BpmnComparePanel extends JPanel implements Disposable {
                 (VcsRepositoryMappingListener) () -> ApplicationManager.getApplication()
                         .invokeLater(this::pushHistoryAvailability, webView.modality(), o -> disposed));
 
-        if (conflictAware() || dmnConflictAware()) {
-            FileStatusManager.getInstance(project).addFileStatusListener(new FileStatusListener() {
-                @Override
-                public void fileStatusesChanged() {
-                    onEdt(BpmnComparePanel.this::checkAnyConflict);
-                }
-
-                @Override
-                public void fileStatusChanged(@NotNull VirtualFile changed) {
-                    if (changed.equals(file)) {
-                        onEdt(BpmnComparePanel.this::checkAnyConflict);
-                    }
-                }
-            }, this);
+        if (conflict != null) {
+            conflict.start(this);
         }
-
-        if (dmnConflictAware() && isConflicted()) {
-            dmnConflict = true;
-            pushDiagrams(false);
-        } else if (conflictAware() && isConflicted()) {
-            enterConflict();
-        } else {
+        if (!inConflict()) {
             reloadBothSides();
         }
     }
@@ -225,10 +180,34 @@ final class BpmnComparePanel extends JPanel implements Disposable {
     // conflict mode: while the file is in conflict, the tab shows ours | base | theirs from the Git index
     // ------------------------------------------------------------------------------------------------------------
 
-    /** Only the editor tab of a file follows its conflict; a diff window shows what it was asked to. */
-    private boolean conflictAware() {
-        return kind == DiagramKind.BPMN && file != null && leftSource instanceof BpmnContentSource.Working
-                && rightSource.revision() != null;
+    private boolean inConflict() {
+        return conflict != null && conflict.active();
+    }
+
+    private ConflictMode.Callbacks conflictCallbacks() {
+        return new ConflictMode.Callbacks() {
+            @Override
+            public void entered() {
+                updateToolbarForConflict();
+                if (kind == DiagramKind.DMN) {
+                    // a DMN file in conflict: the DRD pane shows a notice instead of the tables
+                    pushDiagrams(false);
+                } else {
+                    pushStatus("left", "Loading the conflict…");
+                }
+            }
+
+            @Override
+            public void loaded() {
+                pushDiagrams(false);
+            }
+
+            @Override
+            public void left() {
+                updateToolbarForConflict();
+                reloadBothSides();
+            }
+        };
     }
 
     static final String DMN_CONFLICT_MESSAGE =
@@ -248,79 +227,8 @@ final class BpmnComparePanel extends JPanel implements Disposable {
         return payload;
     }
 
-    /** A DMN tab of a working file has no conflict mode; it only waits for the conflict to be resolved. */
-    private boolean dmnConflictAware() {
-        return kind == DiagramKind.DMN && file != null && leftSource instanceof BpmnContentSource.Working;
-    }
-
-    private void checkAnyConflict() {
-        if (!dmnConflictAware()) {
-            checkConflict();
-            return;
-        }
-        boolean conflicted = isConflicted();
-        if (conflicted == dmnConflict) {
-            return;
-        }
-        dmnConflict = conflicted;
-        if (conflicted) {
-            pushDiagrams(false);
-        } else {
-            reloadBothSides();
-        }
-    }
-
-    private boolean isConflicted() {
-        return FileStatusManager.getInstance(project).getStatus(file) == FileStatus.MERGED_WITH_CONFLICTS;
-    }
-
-    /** Switches between the conflict and the comparison when - and only when - the conflict state changed. */
-    private void checkConflict() {
-        boolean conflicted = isConflicted();
-        if (conflicted == inConflict) {
-            return;
-        }
-        if (conflicted) {
-            enterConflict();
-        } else {
-            inConflict = false;
-            conflictSides = null;
-            updateToolbarForConflict();
-            reloadBothSides();
-        }
-    }
-
-    private void enterConflict() {
-        inConflict = true;
-        updateToolbarForConflict();
-        int request = ++conflictRequest;
-        pushStatus("left", "Loading the conflict…");
-
-        new Task.Backgroundable(project, "Loading the conflict of " + file.getName(), false) {
-            private ConflictStages.Sides sides;
-
-            @Override
-            public void run(@NotNull ProgressIndicator indicator) {
-                GitRepository repository = GitRevisions.repositoryFor(project, file);
-                String notUnderGit = "The file is not under Git version control.";
-                sides = repository != null
-                        ? ConflictStages.load(project, repository, file)
-                        : new ConflictStages.Sides(DiagramSide.error("Ours", notUnderGit),
-                                DiagramSide.error("Base", notUnderGit), DiagramSide.error("Theirs", notUnderGit));
-            }
-
-            @Override
-            public void onSuccess() {
-                if (request != conflictRequest || !inConflict || disposed) {
-                    return;
-                }
-                conflictSides = sides;
-                pushDiagrams(false);
-            }
-        }.queue();
-    }
-
     private void updateToolbarForConflict() {
+        boolean inConflict = inConflict();
         compareWith.setVisible(!inConflict && rightSource.revision() != null);
         revisionButton.setVisible(!inConflict && rightSource.revision() != null);
         resolveButton.setVisible(inConflict);
@@ -354,10 +262,6 @@ final class BpmnComparePanel extends JPanel implements Disposable {
                 });
     }
 
-    private @Nullable Document documentOfFile() {
-        return file == null ? null : FileDocumentManager.getInstance().getDocument(file);
-    }
-
     // ------------------------------------------------------------------------------------------------------------
     // web view -> IDE bridge
     // ------------------------------------------------------------------------------------------------------------
@@ -367,9 +271,13 @@ final class BpmnComparePanel extends JPanel implements Disposable {
         String command = String.valueOf(message.get("command"));
         String payload = String.valueOf(message.get("payload"));
         switch (command) {
-            case "openXml" -> onEdt(() -> openXml(String.valueOf(message.get("id"))));
+            case "openXml" -> onEdt(() -> xml.openXml(String.valueOf(message.get("id"))));
             // the merge view asks for the merge window's result column; the tab of a conflict has the file instead
-            case "revealInResult" -> onEdt(() -> revealInEditor(String.valueOf(message.get("id"))));
+            case "revealInResult" -> onEdt(() -> {
+                if (inConflict()) {
+                    xml.revealInEditor(String.valueOf(message.get("id")));
+                }
+            });
             case "elementHistory" -> onEdt(() -> showElementHistory(message));
             case "historyChunk" -> {
                 // not via the EDT: the history's background task is waiting for exactly this
@@ -379,8 +287,8 @@ final class BpmnComparePanel extends JPanel implements Disposable {
                 }
             }
             case "copyMarkdown" -> onEdt(() -> CopyPasteManager.getInstance().setContents(new StringSelection(payload)));
-            case "saveSvg" -> onEdt(() -> saveExport("svg", payload.getBytes(StandardCharsets.UTF_8)));
-            case "savePng" -> onEdt(() -> saveExport("png", decodeDataUrl(payload)));
+            case "saveSvg" -> onEdt(() -> ExportFiles.save(project, file, "svg", payload.getBytes(StandardCharsets.UTF_8)));
+            case "savePng" -> onEdt(() -> ExportFiles.save(project, file, "png", ExportFiles.decodeDataUrl(payload)));
             case "exportFailed" -> onEdt(() -> Messages.showErrorDialog(project, payload, "BPMN Compare"));
             default -> LOG.warn("Unknown web view command: " + command);
         }
@@ -388,94 +296,6 @@ final class BpmnComparePanel extends JPanel implements Disposable {
 
     private void onEdt(Runnable action) {
         webView.onEdt(action);
-    }
-
-    /** Asks for a target file and writes the exported bytes there. */
-    private void saveExport(String extension, byte[] bytes) {
-        String upper = extension.toUpperCase(Locale.ROOT);
-        FileSaverDescriptor descriptor =
-                new FileSaverDescriptor("Export BPMN Diagram", "Save the diagram as " + upper, extension);
-        String name = (file == null ? "diagram" : file.getNameWithoutExtension()) + "-diff." + extension;
-        VirtualFileWrapper target = FileChooserFactory.getInstance()
-                .createSaveFileDialog(descriptor, project)
-                .save((VirtualFile) null, name);
-        if (target == null) {
-            return;
-        }
-        Path path = target.getFile().toPath();
-        try {
-            Files.write(path, bytes);
-            VfsUtil.markDirtyAndRefresh(true, false, false, target.getVirtualFile());
-        } catch (IOException e) {
-            LOG.warn("Cannot write " + path, e);
-            Messages.showErrorDialog(project, "Cannot write " + path + ": " + e.getMessage(), "BPMN Compare");
-        }
-    }
-
-    private static byte[] decodeDataUrl(String dataUrl) {
-        int comma = dataUrl.indexOf(',');
-        return Base64.getDecoder().decode(comma < 0 ? dataUrl : dataUrl.substring(comma + 1));
-    }
-
-    /**
-     * With <i>Follow caret</i> on, moving the caret in the XML selects the element it is inside, which
-     * pairs with the double-click navigation in the other direction.
-     */
-    private void followTheCaret(Document document) {
-        EditorFactory.getInstance().getEventMulticaster().addCaretListener(new CaretListener() {
-            @Override
-            public void caretPositionChanged(@NotNull CaretEvent event) {
-                if (revealing || event.getEditor().getDocument() != document || !followCaretBox.isSelected()) {
-                    return;
-                }
-                int offset = event.getEditor().getCaretModel().getOffset();
-                caretAlarm.cancelAllRequests();
-                caretAlarm.addRequest(() -> selectElementAt(document, offset), CARET_UPDATE_DELAY_MS);
-            }
-        }, this);
-    }
-
-    /**
-     * In a conflict, with <i>Follow caret</i> on, the element stepped to or clicked in the diagrams gets the
-     * caret of the file's text editors - the other direction of following the caret. The focus stays in the
-     * diagrams, and nothing is selected: the file is the working copy, where a selection would be typed over.
-     */
-    private void revealInEditor(String id) {
-        Document document = documentOfFile();
-        if (!inConflict || !followCaretBox.isSelected() || document == null) {
-            return;
-        }
-        for (FileEditor editor : FileEditorManager.getInstance(project).getAllEditors(file)) {
-            if (!(editor instanceof TextEditor text)) {
-                continue;
-            }
-            Editor xml = text.getEditor();
-            int offset = BpmnXmlLocator.revealOffset(document.getText(), xml.getCaretModel().getOffset(), id);
-            if (offset < 0) {
-                continue;
-            }
-            // the diagrams show the element already; the caret moved by them must not select it again
-            revealing = true;
-            try {
-                xml.getSelectionModel().removeSelection();
-                xml.getCaretModel().moveToOffset(offset);
-            } finally {
-                revealing = false;
-            }
-            xml.getScrollingModel().scrollToCaret(ScrollType.CENTER);
-        }
-    }
-
-    private void selectElementAt(Document document, int offset) {
-        if (!webView.isReady()) {
-            return;
-        }
-        String id = kind == DiagramKind.DMN
-                ? BpmnXmlLocator.enclosingIdAt(document.getText(), offset)
-                : BpmnXmlLocator.elementIdAt(document.getText(), offset);
-        if (id != null) {
-            call("selectElement", id);
-        }
     }
 
     /** The file the right pane's element history reads, when it is not the panel's file. */
@@ -539,18 +359,6 @@ final class BpmnComparePanel extends JPanel implements Disposable {
         focusOnLoad = id;
     }
 
-    /** Opens the text editor of the file with the caret on the element carrying {@code id}. */
-    private void openXml(String id) {
-        Document document = documentOfFile();
-        if (document == null || file == null) {
-            return;
-        }
-        int offset = BpmnXmlLocator.offsetOfElement(document.getText(), id);
-        if (offset >= 0) {
-            new OpenFileDescriptor(project, file, offset).navigate(true);
-        }
-    }
-
     // ------------------------------------------------------------------------------------------------------------
     // toolbar
     // ------------------------------------------------------------------------------------------------------------
@@ -571,7 +379,7 @@ final class BpmnComparePanel extends JPanel implements Disposable {
         // only a revision-backed right side can be pointed somewhere else; in a diff window both
         // sides are fixed by the request, so the chooser would have nothing to offer
         RevisionItem revision = rightSource.revision();
-        if (conflictAware()) {
+        if (conflict != null) {
             resolveButton.setIcon(AllIcons.Vcs.Merge);
             resolveButton.setToolTipText("Open the merge window, with the diagrams above the text merge");
             resolveButton.addActionListener(e -> resolveConflict());
@@ -583,7 +391,9 @@ final class BpmnComparePanel extends JPanel implements Disposable {
             revisionButton.setText(revision.shortLabel() + "  ▾");
             revisionButton.setIcon(AllIcons.Vcs.Branch);
             revisionButton.setToolTipText("Choose a branch, tag or commit to compare with");
-            revisionButton.addActionListener(e -> chooseRevision());
+            RevisionChooser chooser = new RevisionChooser(project, file, revisionButton, rightSource::revision,
+                    this::loadRevision);
+            revisionButton.addActionListener(e -> chooser.choose());
             controls.add(revisionButton);
         }
 
@@ -620,107 +430,6 @@ final class BpmnComparePanel extends JPanel implements Disposable {
     // ------------------------------------------------------------------------------------------------------------
     // revision selection + loading
     // ------------------------------------------------------------------------------------------------------------
-
-    private void chooseRevision() {
-        revisionButton.setEnabled(false);
-        new Task.Backgroundable(project, "Loading Git revisions", true) {
-            private List<RevisionItem> items;
-            private String error;
-
-            @Override
-            public void run(@NotNull ProgressIndicator indicator) {
-                GitRepository repo = file == null ? null : GitRevisions.repositoryFor(project, file);
-                if (repo == null) {
-                    error = "The file is not under Git version control.";
-                    return;
-                }
-                try {
-                    items = GitRevisions.listRevisions(project, repo, file);
-                } catch (VcsException e) {
-                    error = e.getMessage();
-                }
-            }
-
-            @Override
-            public void onFinished() {
-                revisionButton.setEnabled(true);
-            }
-
-            @Override
-            public void onSuccess() {
-                if (error != null) {
-                    Messages.showErrorDialog(project, error, "BPMN Compare");
-                } else if (revisionButton.isShowing()) {
-                    showRevisionPopup(items);
-                }
-            }
-        }.queue();
-    }
-
-    private void showRevisionPopup(List<RevisionItem> items) {
-        BaseListPopupStep<RevisionItem> step = new BaseListPopupStep<>("Compare With", items) {
-            @Override
-            public @NotNull String getTextFor(RevisionItem item) {
-                return item.label();
-            }
-
-            @Override
-            public Icon getIconFor(RevisionItem item) {
-                return switch (item.group()) {
-                    case HEAD, LOCAL, REMOTE -> AllIcons.Vcs.Branch;
-                    case TAG -> AllIcons.Nodes.Tag;
-                    case COMMIT -> AllIcons.Actions.Commit;
-                    case CUSTOM -> AllIcons.Actions.Edit;
-                };
-            }
-
-            @Override
-            public ListSeparator getSeparatorAbove(RevisionItem item) {
-                int index = getValues().indexOf(item);
-                RevisionItem previous = index > 0 ? getValues().get(index - 1) : null;
-                if (item.group().title != null && (previous == null || previous.group() != item.group())) {
-                    return new ListSeparator(item.group().title);
-                }
-                return null;
-            }
-
-            @Override
-            public int getDefaultOptionIndex() {
-                for (int i = 0; i < getValues().size(); i++) {
-                    if (getValues().get(i).equals(rightSource.revision())) {
-                        return i;
-                    }
-                }
-                return 0;
-            }
-
-            @Override
-            public boolean isSpeedSearchEnabled() {
-                return true;
-            }
-
-            @Override
-            public PopupStep<?> onChosen(RevisionItem item, boolean finalChoice) {
-                return doFinalStep(() -> {
-                    if (item.revision() == null) {
-                        askForRevision();
-                    } else {
-                        loadRevision(item);
-                    }
-                });
-            }
-        };
-        JBPopupFactory.getInstance().createListPopup(step, 25).showUnderneathOf(revisionButton);
-    }
-
-    private void askForRevision() {
-        String input = Messages.showInputDialog(project,
-                "Commit hash, branch, tag or any Git revision expression:",
-                "Compare With Revision", null);
-        if (!StringUtil.isEmptyOrSpaces(input)) {
-            loadRevision(RevisionItem.custom(input.trim()));
-        }
-    }
 
     /** Points the right side at another revision. */
     private void loadRevision(RevisionItem item) {
@@ -775,7 +484,7 @@ final class BpmnComparePanel extends JPanel implements Disposable {
             rightSide = result;
         }
         // kept for when the conflict is over; until then the tab shows the conflict
-        if (!inConflict) {
+        if (!inConflict()) {
             pushDiagrams(preserveView);
         }
     }
@@ -795,13 +504,14 @@ final class BpmnComparePanel extends JPanel implements Disposable {
         if (!webView.isReady()) {
             return;
         }
-        if (dmnConflict) {
+        if (inConflict() && kind == DiagramKind.DMN) {
             // the page shows a side without diagram as a message in the DRD pane; setStatus would write to
             // the BPMN pane, which is hidden in DMN mode
             call(kind.setCall(), dmnConflictPayload(leftSource.label()));
             return;
         }
-        if (inConflict) {
+        if (inConflict()) {
+            ConflictStages.Sides conflictSides = conflict.sides();
             if (conflictSides != null) {
                 Map<String, Object> merge = new LinkedHashMap<>();
                 merge.put("ours", conflictSides.ours().toJson());
