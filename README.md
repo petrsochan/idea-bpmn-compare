@@ -12,7 +12,9 @@ Visual comparison of BPMN diagrams with any Git revision, powered by [bpmn.io](h
 - **Left:** the current content of the file (including unsaved changes, refreshed while you edit).
 - **Right:** the same file from a chosen branch (local/remote), tag, commit that changed the file,
   or any revision expression (`HEAD~3`, a hash, …). A renamed or moved file is followed to its earlier
-  names, both in the list of commits and when reading an older revision.
+  names, both in the list of commits and when reading an older revision. *Other file…* at the end of the list
+  compares with another `.bpmn` (or `.dmn`) file of the project instead – a template against the process made from
+  it, say; *Refresh* reloads it after you edit it.
 - Highlighting: 🟢 added (left), 🔴 removed (right), 🟠 changed attributes, 🟣 moved (layout change).
   The Added / Removed / Changed / Moved chips in the top bar work as a filter – click one to hide that kind
   of change from the diagrams and the change list (counts stay visible, the selection is remembered).

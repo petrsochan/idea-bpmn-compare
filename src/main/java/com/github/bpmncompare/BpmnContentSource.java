@@ -115,6 +115,37 @@ interface BpmnContentSource {
         }
     }
 
+    /**
+     * Another file of the project, live like the working copy; the editor tab's right side when the user picked
+     * <i>Other file…</i> instead of a revision. Pinned to a revision again, it is the tab's own file at that revision.
+     *
+     * @param file  the tab's file, which a revision picked afterwards is read from
+     * @param other the file shown
+     */
+    record OtherFile(Project project, VirtualFile file, VirtualFile other) implements BpmnContentSource {
+
+        @Override
+        public String label() {
+            return "file · " + other.getPresentableUrl();
+        }
+
+        @Override
+        public RevisionItem revision() {
+            return RevisionItem.otherFile(other.getName());
+        }
+
+        @Override
+        public BpmnContentSource at(RevisionItem item) {
+            return new Revision(project, file, item);
+        }
+
+        @Override
+        public DiagramSide load() {
+            DiagramSide side = new Working(other).load();
+            return side.xml() != null ? DiagramSide.xml(side.xml(), label()) : DiagramSide.error(label(), "The file is empty.");
+        }
+    }
+
     /** Text the platform already loaded, e.g. one side of a diff request. */
     record Fixed(@Nullable String xml, String label) implements BpmnContentSource {
 

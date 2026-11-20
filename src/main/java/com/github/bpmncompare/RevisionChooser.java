@@ -1,6 +1,9 @@
 package com.github.bpmncompare;
 
 import com.intellij.icons.AllIcons;
+import com.intellij.openapi.fileChooser.FileChooser;
+import com.intellij.openapi.fileChooser.FileChooserDescriptor;
+import com.intellij.openapi.fileChooser.FileChooserDescriptorFactory;
 import com.intellij.openapi.progress.ProgressIndicator;
 import com.intellij.openapi.progress.Task;
 import com.intellij.openapi.project.Project;
@@ -32,18 +35,21 @@ final class RevisionChooser {
     private final JButton button;
     private final Supplier<@Nullable RevisionItem> current;
     private final Consumer<RevisionItem> onChosen;
+    private final Consumer<VirtualFile> onOtherFile;
 
     /**
-     * @param current  the revision shown now, preselected in the popup
-     * @param onChosen called on the EDT with the revision picked
+     * @param current     the revision shown now, preselected in the popup
+     * @param onChosen    called on the EDT with the revision picked
+     * @param onOtherFile called on the EDT with the file picked under <i>Other file…</i>
      */
     RevisionChooser(Project project, VirtualFile file, JButton button, Supplier<@Nullable RevisionItem> current,
-                    Consumer<RevisionItem> onChosen) {
+                    Consumer<RevisionItem> onChosen, Consumer<VirtualFile> onOtherFile) {
         this.project = project;
         this.file = file;
         this.button = button;
         this.current = current;
         this.onChosen = onChosen;
+        this.onOtherFile = onOtherFile;
     }
 
     /** Reads the revisions in the background and shows them under the button. */
@@ -96,7 +102,7 @@ final class RevisionChooser {
                     case HEAD, LOCAL, REMOTE -> AllIcons.Vcs.Branch;
                     case TAG -> AllIcons.Nodes.Tag;
                     case COMMIT -> AllIcons.Actions.Commit;
-                    case CUSTOM -> AllIcons.Actions.Edit;
+                    case CUSTOM -> item == RevisionItem.OTHER_FILE ? AllIcons.Actions.MenuOpen : AllIcons.Actions.Edit;
                 };
             }
 
@@ -129,7 +135,9 @@ final class RevisionChooser {
             @Override
             public PopupStep<?> onChosen(RevisionItem item, boolean finalChoice) {
                 return doFinalStep(() -> {
-                    if (item.revision() == null) {
+                    if (item == RevisionItem.OTHER_FILE) {
+                        chooseOtherFile();
+                    } else if (item.revision() == null) {
                         askForRevision();
                     } else {
                         RevisionChooser.this.onChosen.accept(item);
@@ -138,6 +146,19 @@ final class RevisionChooser {
             }
         };
         JBPopupFactory.getInstance().createListPopup(step, 25).showUnderneathOf(button);
+    }
+
+    /** Another diagram of the same kind - a BPMN file is compared with a BPMN file - chosen in the project. */
+    private void chooseOtherFile() {
+        DiagramKind kind = BpmnFiles.kindOf(file);
+        FileChooserDescriptor descriptor = FileChooserDescriptorFactory.singleFile()
+                .withTitle("Compare With File")
+                .withDescription("A " + (kind == DiagramKind.DMN ? "DMN" : "BPMN") + " file to compare " + file.getName() + " with")
+                .withFileFilter(candidate -> BpmnFiles.kindOf(candidate) == kind && !candidate.equals(file));
+        VirtualFile chosen = FileChooser.chooseFile(descriptor, project, file.getParent());
+        if (chosen != null) {
+            onOtherFile.accept(chosen);
+        }
     }
 
     private void askForRevision() {

@@ -67,6 +67,7 @@ final class GitRevisions {
 
         items.addAll(fileHistory(project, repository, file));
         items.add(RevisionItem.ENTER_REVISION);
+        items.add(RevisionItem.OTHER_FILE);
         return items;
     }
 

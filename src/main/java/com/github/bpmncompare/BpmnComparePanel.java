@@ -52,6 +52,7 @@ final class BpmnComparePanel extends JPanel implements Disposable {
     private static final Logger LOG = Logger.getInstance(BpmnComparePanel.class);
     private static final int DOCUMENT_UPDATE_DELAY_MS = 600;
     private static final int GIT_UPDATE_DELAY_MS = 400;
+    private static final String REVISION_TOOLTIP = "Choose a branch, tag, commit or another file to compare with";
 
     private final Project project;
     private final DiagramKind kind;
@@ -368,9 +369,9 @@ final class BpmnComparePanel extends JPanel implements Disposable {
             controls.add(compareWith);
             revisionButton.setText(revision.shortLabel() + "  ▾");
             revisionButton.setIcon(AllIcons.Vcs.Branch);
-            revisionButton.setToolTipText("Choose a branch, tag or commit to compare with");
-            RevisionChooser chooser = new RevisionChooser(project, file, revisionButton, rightSource::revision,
-                    this::loadRevision);
+            revisionButton.setToolTipText(REVISION_TOOLTIP);
+            RevisionChooser chooser = new RevisionChooser(project, file, revisionButton, () -> rightSource.revision(),
+                    this::loadRevision, this::loadOtherFile);
             revisionButton.addActionListener(e -> chooser.choose());
             controls.add(revisionButton);
         }
@@ -412,7 +413,20 @@ final class BpmnComparePanel extends JPanel implements Disposable {
     /** Points the right side at another revision. */
     private void loadRevision(RevisionItem item) {
         rightSource = rightSource.at(item);
+        historyFileOfRight(file);
         revisionButton.setText(item.shortLabel() + "  ▾");
+        revisionButton.setToolTipText(REVISION_TOOLTIP);
+        pushHistoryAvailability();
+        reloadSide(Side.RIGHT, rightSource, false);
+    }
+
+    /** Points the right side at another file of the project; its element menu reads that file's history. */
+    private void loadOtherFile(VirtualFile other) {
+        rightSource = new BpmnContentSource.OtherFile(project, file, other);
+        historyFileOfRight(other);
+        revisionButton.setText(rightSource.revision().shortLabel() + "  ▾");
+        revisionButton.setToolTipText("Compared with " + other.getPresentableUrl() + " – choose a branch, tag, commit or file");
+        pushHistoryAvailability();
         reloadSide(Side.RIGHT, rightSource, false);
     }
 
