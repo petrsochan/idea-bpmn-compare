@@ -12,8 +12,8 @@ import java.util.List;
 import java.util.function.Predicate;
 
 /**
- * The merge window of a BPMN file: the IDE's own text merge, with the diagrams of ours, the result and
- * theirs above it.
+ * The merge window of a BPMN or DMN file: the IDE's own text merge, with the diagrams (or decision tables) of
+ * ours, the result and theirs above it.
  *
  * <p>The merge window has no tool selector - it takes the first tool that can show the request, and
  * registered tools come before the built-in text merge. So this tool does not replace the text merge but
@@ -25,7 +25,7 @@ public final class BpmnMergeTool implements MergeTool {
     public boolean canShow(@NotNull MergeContext context, @NotNull MergeRequest request) {
         return context.getProject() != null
                 && request instanceof TextMergeRequest textRequest
-                && BpmnFiles.isBpmn(textRequest.getOutputContent().getHighlightFile())
+                && BpmnFiles.isSupported(textRequest.getOutputContent().getHighlightFile())
                 && delegate(context, request) != null;
     }
 
@@ -35,7 +35,10 @@ public final class BpmnMergeTool implements MergeTool {
         if (delegate == null) {
             throw new IllegalStateException("No merge tool to show " + request);
         }
-        return BpmnMergeViewer.of((TextMergeRequest) request, delegate.createComponent(context, request));
+        TextMergeRequest textRequest = (TextMergeRequest) request;
+        DiagramKind kind = BpmnFiles.kindOf(textRequest.getOutputContent().getHighlightFile());
+        return BpmnMergeViewer.of(textRequest, kind == null ? DiagramKind.BPMN : kind,
+                delegate.createComponent(context, request));
     }
 
     private static @Nullable MergeTool delegate(MergeContext context, MergeRequest request) {

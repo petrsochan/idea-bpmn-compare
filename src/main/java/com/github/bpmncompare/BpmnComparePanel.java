@@ -189,12 +189,7 @@ final class BpmnComparePanel extends JPanel implements Disposable {
             @Override
             public void entered() {
                 updateToolbarForConflict();
-                if (kind == DiagramKind.DMN) {
-                    // a DMN file in conflict: the DRD pane shows a notice instead of the tables
-                    pushDiagrams(false);
-                } else {
-                    pushStatus("left", "Loading the conflict…");
-                }
+                pushStatus("left", "Loading the conflict…");
             }
 
             @Override
@@ -208,23 +203,6 @@ final class BpmnComparePanel extends JPanel implements Disposable {
                 reloadBothSides();
             }
         };
-    }
-
-    static final String DMN_CONFLICT_MESSAGE =
-            "This file is in conflict. Resolve it in the merge window \u2013 the DMN view comes back once the conflict is resolved.";
-
-    /**
-     * What a DMN tab sends while its file is in conflict: the working copy's side, labelled like the file, with
-     * the conflict message and flagged {@code conflict}, so the page says it is in conflict rather than that the
-     * file cannot be read; the other side empty.
-     */
-    static Map<String, Object> dmnConflictPayload(String leftLabel) {
-        Map<String, Object> left = new DiagramSide(null, leftLabel, null, DMN_CONFLICT_MESSAGE, false).toJson();
-        left.put("conflict", true);
-        Map<String, Object> payload = new LinkedHashMap<>();
-        payload.put("left", left);
-        payload.put("right", DiagramSide.message("").toJson());
-        return payload;
     }
 
     private void updateToolbarForConflict() {
@@ -504,12 +482,6 @@ final class BpmnComparePanel extends JPanel implements Disposable {
         if (!webView.isReady()) {
             return;
         }
-        if (inConflict() && kind == DiagramKind.DMN) {
-            // the page shows a side without diagram as a message in the DRD pane; setStatus would write to
-            // the BPMN pane, which is hidden in DMN mode
-            call(kind.setCall(), dmnConflictPayload(leftSource.label()));
-            return;
-        }
         if (inConflict()) {
             ConflictStages.Sides conflictSides = conflict.sides();
             if (conflictSides != null) {
@@ -518,7 +490,7 @@ final class BpmnComparePanel extends JPanel implements Disposable {
                 merge.put("base", conflictSides.base().toJson());
                 merge.put("theirs", conflictSides.theirs().toJson());
                 merge.put("result", null);
-                call("setMerge", merge);
+                call(kind.mergeCall(), merge);
             }
             return;
         }
@@ -559,7 +531,7 @@ final class BpmnComparePanel extends JPanel implements Disposable {
     }
 
     private void pushStatus(String side, String text) {
-        // in DMN mode the BPMN panes a status is written to are hidden; the DMN conflict notice goes through setDmn
+        // in DMN mode the BPMN panes a status is written to are hidden
         if (!webView.isReady() || kind == DiagramKind.DMN) {
             return;
         }

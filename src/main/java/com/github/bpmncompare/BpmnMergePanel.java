@@ -6,6 +6,7 @@ import com.intellij.openapi.editor.event.DocumentEvent;
 import com.intellij.openapi.editor.event.DocumentListener;
 import com.intellij.openapi.ide.CopyPasteManager;
 import com.intellij.openapi.util.Disposer;
+import com.intellij.openapi.util.text.StringUtil;
 import com.intellij.ui.JBColor;
 import com.intellij.ui.components.JBCheckBox;
 import com.intellij.ui.components.JBLabel;
@@ -39,6 +40,7 @@ final class BpmnMergePanel extends JPanel implements Disposable {
     private final List<String> sideTexts;
     private final List<String> titles;
     private final Document result;
+    private final DiagramKind kind;
     private final BpmnWebView webView = new BpmnWebView(this, this::pushAll, this::handleHostRequest);
     private final Consumer<String> revealInResult;
     private final Alarm resultAlarm = new Alarm(Alarm.ThreadToUse.SWING_THREAD, this);
@@ -54,13 +56,16 @@ final class BpmnMergePanel extends JPanel implements Disposable {
      * @param sideTexts the texts of ours, base and theirs, in this order
      * @param titles    their titles, as the merge window shows them
      * @param result    the merge window's result document
+     * @param kind      BPMN or DMN: which view the page shows
      * @param revealInResult puts the result column's caret on the element with the given id
      */
-    BpmnMergePanel(List<String> sideTexts, List<String> titles, Document result, Consumer<String> revealInResult) {
+    BpmnMergePanel(List<String> sideTexts, List<String> titles, Document result, DiagramKind kind,
+                   Consumer<String> revealInResult) {
         super(new BorderLayout());
         this.sideTexts = sideTexts;
         this.titles = titles;
         this.result = result;
+        this.kind = kind;
         this.revealInResult = revealInResult;
         Disposer.register(this, webView);
         add(createToolbar(), BorderLayout.NORTH);
@@ -138,7 +143,7 @@ final class BpmnMergePanel extends JPanel implements Disposable {
         }
         caretAlarm.cancelAllRequests();
         caretAlarm.addRequest(() -> {
-            String id = BpmnXmlLocator.elementIdAt(result.getText(), offset);
+            String id = kind.idAt(result.getText(), offset);
             if (id != null && !id.equals(caretElement)) {
                 caretElement = id;
                 webView.call("selectElement", id);
@@ -160,7 +165,7 @@ final class BpmnMergePanel extends JPanel implements Disposable {
         merge.put("base", side(1, "Base"));
         merge.put("theirs", side(2, "Theirs"));
         merge.put("result", DiagramSide.xml(result.getText(), RESULT_LABEL).toJson());
-        webView.call("setMerge", merge);
+        webView.call(kind.mergeCall(), merge);
     }
 
     private Map<String, Object> side(int index, String fallback) {
@@ -169,7 +174,7 @@ final class BpmnMergePanel extends JPanel implements Disposable {
     }
 
     private void pushResult() {
-        webView.call("setMergeResult", DiagramSide.xml(result.getText(), RESULT_LABEL).toJson());
+        webView.call(kind.mergeResultCall(), DiagramSide.xml(result.getText(), RESULT_LABEL).toJson());
     }
 
     private JComponent createToolbar() {
@@ -177,7 +182,7 @@ final class BpmnMergePanel extends JPanel implements Disposable {
         bar.setBorder(JBUI.Borders.compound(
                 JBUI.Borders.customLineBottom(JBColor.border()),
                 JBUI.Borders.empty(3, 8)));
-        bar.add(new JBLabel("BPMN diagrams of the merge"), BorderLayout.WEST);
+        bar.add(new JBLabel(StringUtil.capitalize(kind.displayName()) + " of the merge"), BorderLayout.WEST);
         syncBox.setToolTipText("Pan, zoom, hover and the mouse cursor move all diagrams together");
         syncBox.addActionListener(e -> {
             BpmnCompareSettings.setSyncEnabled(syncBox.isSelected());

@@ -1,13 +1,15 @@
 import { KINDS } from '../changes.js';
 import { addBadge, clearDecorations } from '../decorations.js';
-import { dmnToMarkdown } from '../export.js';
+import { dmnToMarkdown, oneLine } from '../export.js';
 import { KIND_LABEL } from '../format.js';
 import { sendToHost } from '../host.js';
+import { STATE_LABEL, isOpen } from '../merge-changes.js';
 import { canvasOf, elementOf } from '../panes.js';
-import { setBarButtonState } from '../tooltips.js';
+import { setBarButtonState, setTip } from '../tooltips.js';
 import { compareDmn, dmnSteps, indexIds } from './compare.js';
 import { createDrdPane } from './drd-pane.js';
 import { parseDmn } from './load.js';
+import { bothCounts, mergeEntries, resultStates } from './merge.js';
 import { renderDmnList, summaryOf } from './dmn-list.js';
 import { decisionName, renderHeader, renderNote, renderTable } from './table-view.js';
 
@@ -15,7 +17,15 @@ import { decisionName, renderHeader, renderNote, renderTable } from './table-vie
  * DMN mode: the DRD of the working copy as navigation on the left, the merged table of the decision shown on
  * the right, the change list grouped by decision. F7 steps through the steps of compare.js: per decision the
  * decision itself, its columns, its rules.
+ *
+ * A merge (the merge window, or a file in conflict in the editor tab) shows the changes of ours, theirs or the
+ * result against the base, picked by a switch above the table; what both sides changed is marked as a conflict
+ * or as changed by both, with where the result stands.
  */
+
+const MERGE_VIEWS = [ 'ours', 'result', 'theirs' ];
+
+const INVALID_RESULT = 'The result is not valid DMN right now – showing the last valid state.';
 
 const ONLY_CHANGED_KEY = 'bpmnCompare.dmnOnlyChanged';
 
@@ -27,19 +37,21 @@ const ONLY_CHANGED_KEY = 'bpmnCompare.dmnOnlyChanged';
  * @param {ReturnType<import('../change-list.js').createChangeList>} options.changeList
  * @param {() => void} options.onRendered after every render
  * @param {() => void} options.repaint
+ * @param {(id: string) => void} [options.onPicked] the user picked a step, decision, rule or column - not the host
  */
-export function createDmnView({ panes, zoom, filter, changeList, onRendered, repaint }) {
+export function createDmnView({ panes, zoom, filter, changeList, onRendered, repaint, onPicked = () => {} }) {
   const list = document.getElementById('change-list');
   const title = document.querySelector('#dmn-table .dmn-title');
   const content = document.querySelector('#dmn-table .dmn-content');
   const onlyChangedBox = document.getElementById('dmn-only-changed');
+  const viewButtons = document.querySelectorAll('[data-dmn-view]');
 
   const drd = createDrdPane({
     panes,
     zoom,
     repaint,
     isDecision: (id) => index.has(id) && index.get(id).decisionId === id,
-    onClick: (id) => select(id),
+    onClick: (id) => pick(id),
 
     // a past revision has no document to open: only the working copy's DRD answers a double-click
     onDblClick: (id) => {
@@ -64,9 +76,6 @@ export function createDmnView({ panes, zoom, filter, changeList, onRendered, rep
   /** Whether the two sides could be compared; when not, why. */
   let unavailable = '';
 
-  /** The file is in conflict: `unavailable` is the host's message saying so. */
-  let inConflict = false;
-
   /** The working copy could be read: only then is there an XML document to open at an id. */
   let newReadable = false;
 
@@ -77,9 +86,19 @@ export function createDmnView({ panes, zoom, filter, changeList, onRendered, rep
   let onlyChanged = loadOnlyChanged();
   onlyChangedBox.checked = onlyChanged;
 
+  /**
+   * The merge shown, or null outside of one: the sides as read, their labels, the entries of merge.js and the
+   * states of the result. `view` is the side whose changes against the base are shown.
+   */
+  let merge = null;
+
+  /** What the user picked in the switch; a merge without a result cannot show the result. */
+  let preferredView = 'ours';
+
   /** Renders `{ left, right, preserveView? }`, each side like a side of setDiagrams. */
   async function setDmn(payload) {
     drd.ensure();
+    setMerge(null);
 
     labels = {
       left: payload.left && payload.left.label || 'current',
@@ -87,23 +106,25 @@ export function createDmnView({ panes, zoom, filter, changeList, onRendered, rep
     };
 
     const [ newSide, oldSide ] = await Promise.all([ readSide(payload.left || {}), readSide(payload.right || {}) ]);
+
+    await show(newSide, oldSide, !!payload.preserveView);
+  }
+
+  /** Compares old → new and renders it. */
+  async function show(newSide, oldSide, preserveView) {
     const comparable = (newSide.defs || newSide.missing) && (oldSide.defs || oldSide.missing) && (newSide.defs || oldSide.defs);
 
-    // a file in conflict has no DMN to read: the host says so instead of sending it
-    const conflict = [ newSide, oldSide ].find((side) => side.conflict);
-
     newReadable = !!newSide.defs;
-    inConflict = !!conflict;
-    unavailable = conflict ? conflict.message : comparable ? '' : notAvailable(newSide, oldSide);
-    changes = comparable && !conflict ? compareDmn(oldSide.defs, newSide.defs) : [];
+    unavailable = comparable ? '' : notAvailable(newSide, oldSide);
+    changes = comparable ? compareDmn(oldSide.defs, newSide.defs) : [];
     byId = new Map(changes.map((change) => [ change.id, change ]));
     steps = dmnSteps(changes).map((step) => ({ ...step, kinds: kindsOf(step) }));
     index = new Map([ ...(oldSide.defs ? indexIds(oldSide.defs) : []), ...(newSide.defs ? indexIds(newSide.defs) : []) ]);
 
-    await drd.draw(newSide, oldSide, { preserveView: !!payload.preserveView });
+    await drd.draw(newSide, oldSide, { preserveView });
 
     // a new file starts at its first change; an edit of the same one keeps the place
-    if (!payload.preserveView || !byId.has(shownDecisionId)) {
+    if (!preserveView || !byId.has(shownDecisionId)) {
       shownDecisionId = (steps[0] && steps[0].decisionId) || (changes[0] && changes[0].id) || null;
       selectedId = null;
     } else if (!index.has(selectedId) && !byId.has(selectedId)) {
@@ -116,12 +137,151 @@ export function createDmnView({ panes, zoom, filter, changeList, onRendered, rep
     onRendered();
   }
 
+  // ---------------------------------------------------------------------------------------------------------------
+  // merge
+  // ---------------------------------------------------------------------------------------------------------------
+
+  /** Leaves (null) or enters merge mode: the switch, the conflict chip. */
+  function setMerge(value) {
+    merge = value;
+    document.body.dataset.dmnMerge = String(!!merge);
+  }
+
+  /**
+   * Renders a merge: `{ ours, base, theirs, result }`, each like a side of setDmn. Without a result (a file in
+   * conflict outside the merge window) the switch offers ours and theirs only.
+   */
+  async function setDmnMerge(payload) {
+    drd.ensure();
+
+    const [ ours, base, theirs, result ] = await Promise.all(
+      [ 'ours', 'base', 'theirs', 'result' ].map((side) => readSide(payload[side] || {})));
+    const withResult = !!(payload.result && (payload.result.xml || payload.result.error || payload.result.message));
+
+    setMerge({
+      sides: { ours, base, theirs, result: withResult ? result : null },
+      labels: {
+        ours: ours.label || 'Ours',
+        base: base.label || 'Base',
+        theirs: theirs.label || 'Theirs',
+        result: result.label || 'Result'
+      },
+      withResult,
+      resultNotice: withResult && !result.defs ? INVALID_RESULT : '',
+      entries: base.defs ? mergeEntries(base.defs, ours.defs, theirs.defs) : new Map(),
+      states: new Map(),
+      view: 'ours'
+    });
+    document.body.dataset.mergeResult = String(withResult);
+    updateStates();
+
+    merge.view = withResult || preferredView !== 'result' ? preferredView : 'ours';
+    await showMergeView(false);
+  }
+
+  /** Replaces the result, keeping the last valid one while the result does not parse. */
+  async function setDmnMergeResult(spec) {
+    if (!merge || !merge.withResult) {
+      return;
+    }
+
+    const result = await readSide(spec || {});
+
+    if (result.defs) {
+      merge.sides.result = result;
+      merge.resultNotice = '';
+    } else {
+      merge.resultNotice = INVALID_RESULT;
+    }
+
+    updateStates();
+
+    if (merge.view === 'result') {
+      await showMergeView(true);
+    } else {
+      renderSummary();
+      redraw();
+      onRendered();
+    }
+  }
+
+  function updateStates() {
+    const { sides, entries } = merge;
+    const result = sides.result && sides.result.defs;
+
+    merge.states = result && sides.base.defs
+      ? resultStates(entries, sides.base.defs, sides.ours.defs, sides.theirs.defs, result)
+      : new Map();
+  }
+
+  /** Shows the changes of the side picked in the switch against the base. */
+  async function showMergeView(preserveView) {
+    const { view, sides } = merge;
+
+    labels = { left: merge.labels[view], right: merge.labels.base };
+
+    for (const button of viewButtons) {
+      const which = button.dataset.dmnView;
+
+      button.setAttribute('aria-pressed', String(which === view));
+      setTip(button, 'Changes of ' + merge.labels[which] + ' against ' + merge.labels.base);
+    }
+
+    await show(sides[view], sides.base, preserveView);
+  }
+
+  /** The merge entry of a step, when the step is one ours or theirs made. */
+  function entryOf(id) {
+    return merge ? merge.entries.get(id) || null : null;
+  }
+
+  /**
+   * The class a rule, column or decision carries for the merge, as in the BPMN merge: an open conflict is loud,
+   * once the result has taken a side it drops to the quieter look of a change both sides made.
+   */
+  function mergeClass(id) {
+    const entry = entryOf(id);
+
+    if (!entry || entry.side !== 'both') {
+      return '';
+    }
+
+    return entry.conflict && isOpen(entry, merge.states) ? 'merge-conflict' : 'merge-both';
+  }
+
+  /** The kind column of a step's row in a merge: a both-sided step shows that, and where the result stands. */
+  function mergeTag(step) {
+    const entry = entryOf(step.id);
+
+    if (!entry || entry.side !== 'both') {
+      return null;
+    }
+
+    const text = (entry.conflict ? 'Conflict' : 'Both changed')
+      + (merge.withResult ? ' · ' + STATE_LABEL[merge.states.get(entry.id) || 'open'] : '');
+
+    return { className: entry.conflict ? 'conflict' : 'both', text };
+  }
+
+  for (const button of viewButtons) {
+    button.addEventListener('click', () => {
+      const which = button.dataset.dmnView;
+
+      if (!merge || which === merge.view || (which === 'result' && !merge.withResult)) {
+        return;
+      }
+
+      preferredView = which;
+      merge.view = which;
+      showMergeView(true).catch((err) => console.error('[bpmn-compare] DMN merge view failed', err));
+    });
+  }
+
   async function readSide(spec) {
     if (!spec.xml) {
       return {
         defs: null,
         missing: !!spec.missing,
-        conflict: !!spec.conflict,
         label: spec.label,
         message: spec.error || spec.message || 'Nothing to show',
         isError: !!spec.error
@@ -159,8 +319,15 @@ export function createDmnView({ panes, zoom, filter, changeList, onRendered, rep
     return [ ...kinds ].some((kind) => filter.kinds.has(kind));
   }
 
+  /** In a merge, a step both sides made is shown by the conflict chip, any other one by its kinds. */
+  function isStepVisible(step) {
+    const entry = entryOf(step.id);
+
+    return entry && entry.side === 'both' ? filter.kinds.has('conflict') : isVisible(step.kinds);
+  }
+
   function visibleSteps() {
-    return steps.filter((step) => isVisible(step.kinds));
+    return steps.filter(isStepVisible);
   }
 
   /**
@@ -171,6 +338,13 @@ export function createDmnView({ panes, zoom, filter, changeList, onRendered, rep
     const counts = { added: 0, removed: 0, changed: 0, layout: 0 };
 
     for (const step of steps) {
+      const entry = entryOf(step.id);
+
+      // counted by the conflict chip
+      if (entry && entry.side === 'both') {
+        continue;
+      }
+
       for (const kind of step.kinds) {
         counts[kind]++;
       }
@@ -182,9 +356,19 @@ export function createDmnView({ panes, zoom, filter, changeList, onRendered, rep
 
     const note = document.getElementById('summary-note');
 
-    note.textContent = inConflict ? unavailable
-      : unavailable ? 'Comparison not available'
-        : steps.length ? '' : 'No differences';
+    if (merge) {
+      const { both, open } = bothCounts(merge.entries, merge.states);
+      const whose = merge.view === 'result' ? 'the result' : merge.view;
+
+      document.querySelector('.chip.conflict b').textContent = open + ' / ' + both + ' open';
+      note.textContent = merge.resultNotice || (!merge.sides.base.defs
+        ? 'The base is not available – the changes cannot be classified.'
+        : unavailable ? 'Comparison not available'
+          : steps.length ? 'Changes of ' + whose + ' against the base' : 'No changes of ' + whose + ' against the base');
+      return;
+    }
+
+    note.textContent = unavailable ? 'Comparison not available' : steps.length ? '' : 'No differences';
   }
 
   /** Everything that depends on the filter: DRD markers, change list, table, the step buttons. */
@@ -218,6 +402,13 @@ export function createDmnView({ panes, zoom, filter, changeList, onRendered, rep
 
       if (element) {
         canvas.addMarker(element, 'diff-' + change.kind);
+
+        // the strongest merge marker of the decision and everything in it
+        const marker = own.map((step) => mergeClass(step.id)).sort(byStrength)[0];
+
+        if (marker) {
+          canvas.addMarker(element, marker);
+        }
         addBadge(pane, change.id, change.kind, KIND_LABEL[change.kind] + ': ' + decisionName(change)
           + '\n\n' + summaryOf(change, own));
       }
@@ -231,7 +422,8 @@ export function createDmnView({ panes, zoom, filter, changeList, onRendered, rep
       empty: unavailable || (steps.length ? 'All changes are hidden by the filter.' : 'No changes.'),
       byId,
       visibleKinds: filter.kinds,
-      onSelect: select
+      onSelect: pick,
+      tagOf: merge ? mergeTag : () => null
     });
     changeList.markSelected(selectedId);
   }
@@ -249,7 +441,7 @@ export function createDmnView({ panes, zoom, filter, changeList, onRendered, rep
     renderHeader(title, change || null);
 
     if (change) {
-      renderTable(content, change, { onlyChanged, selectedId, isVisible });
+      renderTable(content, change, { onlyChanged, selectedId, isVisible, classOf: mergeClass });
     } else {
       renderNote(content, changes.length ? 'Select a decision in the DRD or in the change list.' : 'No decisions.');
     }
@@ -316,6 +508,15 @@ export function createDmnView({ panes, zoom, filter, changeList, onRendered, rep
     drd.select(decisionId, reveal);
   }
 
+  /** The user picked an id: select it, and tell whoever follows the selection. */
+  function pick(id) {
+    select(id);
+
+    if (selectedId) {
+      onPicked(selectedId);
+    }
+  }
+
   /** Steps to the next (+1) or previous (-1) visible step, wrapping around. */
   function goToChange(step) {
     const visible = visibleSteps();
@@ -329,7 +530,7 @@ export function createDmnView({ panes, zoom, filter, changeList, onRendered, rep
       ? (step > 0 ? 0 : visible.length - 1)
       : (current + step + visible.length) % visible.length;
 
-    select(visible[next].id);
+    pick(visible[next].id);
   }
 
   function updateButtons() {
@@ -350,7 +551,29 @@ export function createDmnView({ panes, zoom, filter, changeList, onRendered, rep
       }
     } : change));
 
-    return dmnToMarkdown(shown, labels);
+    const text = dmnToMarkdown(shown, labels);
+
+    return merge ? text + mergeMarkdown() : text;
+  }
+
+  /** The elements both sides changed, for the Markdown of a merge. */
+  function mergeMarkdown() {
+    const both = [ ...merge.entries.values() ].filter((entry) => entry.side === 'both' && filter.kinds.has('conflict'));
+
+    if (!both.length) {
+      return '';
+    }
+
+    const lines = [ '', '', '### Changed by both sides', '' ];
+
+    for (const entry of both) {
+      const state = merge.withResult ? ', ' + STATE_LABEL[merge.states.get(entry.id) || 'open'] : '';
+      const where = entry.decisionId === entry.id ? '' : ' in `' + entry.decisionId + '`';
+
+      lines.push('- `' + oneLine(entry.id) + '`' + where + ' – ' + (entry.conflict ? 'conflict' : 'same change') + state);
+    }
+
+    return lines.join('\n');
   }
 
   onlyChangedBox.addEventListener('change', () => {
@@ -364,7 +587,7 @@ export function createDmnView({ panes, zoom, filter, changeList, onRendered, rep
     const node = event.target.closest('tr[data-rule-id], th[data-column-id]');
 
     if (node) {
-      select(node.dataset.ruleId || node.dataset.columnId);
+      pick(node.dataset.ruleId || node.dataset.columnId);
     }
   });
 
@@ -388,6 +611,8 @@ export function createDmnView({ panes, zoom, filter, changeList, onRendered, rep
 
   return {
     setDmn,
+    setDmnMerge,
+    setDmnMergeResult,
     goToChange,
     selectElement: select,
     focusElement: select,
@@ -422,4 +647,11 @@ function saveOnlyChanged(value) {
 
     // not remembered, the toggle still works for this page
   }
+}
+
+/** Open conflicts first, then the changes of both sides, no marker last. */
+function byStrength(a, b) {
+  const rank = (marker) => (marker === 'merge-conflict' ? 0 : marker ? 1 : 2);
+
+  return rank(a) - rank(b);
 }

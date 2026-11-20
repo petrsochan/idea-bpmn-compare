@@ -176,7 +176,7 @@ body[data-mode="merge"] #pane-right,
 /* the merge exports only its change list: there is no single diagram the SVG/PNG export would mean */
 body[data-mode="merge"] #export-menu [data-command="saveSvg"],
 body[data-mode="merge"] #export-menu [data-command="savePng"] { display: none; }
-body:not([data-mode="merge"]) .chip.conflict { display: none; }
+body:not([data-mode="merge"]):not([data-mode="dmn"][data-dmn-merge="true"]) .chip.conflict { display: none; }
 .pane[hidden] { display: none; }
 
 .pane header .notice { margin-left: auto; color: var(--removed); overflow: hidden; text-overflow: ellipsis; }
@@ -185,7 +185,8 @@ body:not([data-mode="merge"]) .chip.conflict { display: none; }
 .middle-switch { display: inline-flex; flex: none; }
 /* a merge without a result (a conflict shown in the BPMN Diff tab) has only the base for the middle */
 body[data-merge-result="false"] .middle-switch { display: none; }
-.middle-switch button {
+.middle-switch button,
+.dmn-merge-switch button {
   font: inherit;
   padding: 0 8px;
   color: var(--fg);
@@ -193,10 +194,20 @@ body[data-merge-result="false"] .middle-switch { display: none; }
   border: 1px solid var(--border);
   cursor: pointer;
 }
-.middle-switch button + button { border-left: none; }
-.middle-switch button:first-child { border-radius: 3px 0 0 3px; }
-.middle-switch button:last-child { border-radius: 0 3px 3px 0; }
-.middle-switch button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+.middle-switch button + button,
+.dmn-merge-switch button + button { border-left: none; }
+.middle-switch button:first-child,
+.dmn-merge-switch button:first-child { border-radius: 3px 0 0 3px; }
+.middle-switch button:last-child,
+.dmn-merge-switch button:last-child { border-radius: 0 3px 3px 0; }
+.middle-switch button[aria-pressed="true"],
+.dmn-merge-switch button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+
+/* the DMN merge: ours, the result (only with one) or theirs against the base */
+.dmn-merge-switch { display: inline-flex; flex: none; align-self: center; margin-right: 12px; }
+body:not([data-dmn-merge="true"]) .dmn-merge-switch,
+body[data-merge-result="false"] .dmn-merge-switch [data-dmn-view="result"] { display: none; }
+body[data-merge-result="false"] .dmn-merge-switch [data-dmn-view="theirs"] { border-left: 1px solid var(--border); }
 
 /*
  * The circle is the element itself, not a pseudo-element hanging out of a 0x0 box, and it gets a
@@ -516,6 +527,13 @@ body[data-mode="dmn"] #pane-right { display: none; }
 .dmn-rules tr.layout td.number { box-shadow: inset 3px 0 0 var(--layout); }
 .dmn-rules tr.changed.layout td.number { box-shadow: inset 3px 0 0 var(--changed), inset 6px 0 0 var(--layout); }
 .dmn-rules tr.empty td { color: var(--muted); font-family: -apple-system, "Segoe UI", system-ui, sans-serif; }
+
+/* a merge: what both sides changed, loud while it is an open conflict (as the merge markers of the diagrams) */
+.dmn-rules tr.merge-both > td { border-top: 2px dashed var(--both); border-bottom: 2px dashed var(--both); }
+.dmn-rules tr.merge-conflict > td { border-top: 2px solid var(--conflict); border-bottom: 2px solid var(--conflict); background-color: color-mix(in srgb, var(--conflict) 8%, transparent); }
+.dmn-rules th.merge-both { border-top: 3px dashed var(--both); }
+.dmn-rules th.merge-conflict { border-top: 3px solid var(--conflict); }
+#change-list .kind.both { color: var(--both); }
 
 /* where stepping with F7 is */
 .dmn-rules tr.selected td,

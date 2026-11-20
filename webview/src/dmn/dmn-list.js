@@ -48,8 +48,10 @@ export function summaryOf(change, own) {
  * @param {Map<string, object>} options.byId DecisionChange by id
  * @param {Set<string>} options.visibleKinds the kinds the filter shows, for the colour of a step's kind
  * @param {(id: string) => void} options.onSelect a row was clicked: the decision's or the step's id
+ * @param {(step) => ({ className: string, text: string } | null)} [options.tagOf] in a merge, what the kind column
+ *   says instead of the kind - a conflict, a change of both sides
  */
-export function renderDmnList(list, { shown, empty, byId, visibleKinds, onSelect }) {
+export function renderDmnList(list, { shown, empty, byId, visibleKinds, onSelect, tagOf = () => null }) {
   list.textContent = '';
 
   if (!shown.length) {
@@ -70,7 +72,7 @@ export function renderDmnList(list, { shown, empty, byId, visibleKinds, onSelect
       list.appendChild(groupRow(change, shown.filter((s) => s.decisionId === change.id), onSelect));
     }
 
-    list.appendChild(stepRow(step, change, visibleKinds, onSelect));
+    list.appendChild(stepRow(step, change, visibleKinds, onSelect, tagOf(step)));
   }
 }
 
@@ -90,13 +92,21 @@ function groupRow(change, own, onSelect) {
   return li;
 }
 
-function stepRow(step, change, visibleKinds, onSelect) {
+function stepRow(step, change, visibleKinds, onSelect, tag) {
   const li = document.createElement('li');
   li.className = 'step';
 
   const kind = document.createElement('span');
-  kind.className = 'kind ' + KINDS.find((k) => step.kinds.has(k) && visibleKinds.has(k));
-  kind.textContent = KINDS.filter((k) => step.kinds.has(k)).map((k) => KIND_LABEL[k]).join(' + ');
+  const kinds = KINDS.filter((k) => step.kinds.has(k)).map((k) => KIND_LABEL[k]).join(' + ');
+
+  if (tag) {
+    kind.className = 'kind ' + tag.className;
+    kind.textContent = tag.text;
+    setTip(kind, kinds);
+  } else {
+    kind.className = 'kind ' + KINDS.find((k) => step.kinds.has(k) && visibleKinds.has(k));
+    kind.textContent = kinds;
+  }
 
   const { name, type, details } = describeStep(step, change);
 

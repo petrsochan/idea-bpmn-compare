@@ -56,9 +56,9 @@ class BpmnMergeToolTest {
     }
 
     @Test
-    void aDmnMergeRequestIsNotShownByTheBpmnMergeTool() {
+    void aMergeRequestOfAnotherFileIsNotShownByTheMergeTool() {
         com.intellij.diff.contents.DocumentContent output = stub(com.intellij.diff.contents.DocumentContent.class,
-                (m, a) -> m.getName().equals("getHighlightFile") ? new com.intellij.testFramework.LightVirtualFile("a.dmn") : null);
+                (m, a) -> m.getName().equals("getHighlightFile") ? new com.intellij.testFramework.LightVirtualFile("a.xml") : null);
         com.intellij.diff.merge.TextMergeRequest request = new com.intellij.diff.merge.TextMergeRequest() {
             @Override
             public java.util.List<String> getContentTitles() {

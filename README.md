@@ -64,8 +64,11 @@ Visual comparison of BPMN diagrams with any Git revision, powered by [bpmn.io](h
   (`UNIQUE → FIRST`). *Only changed rules* hides the rest. F7 / Shift+F7 step through decisions, columns and
   rules, the change list is grouped by decision, and *Export* copies it as Markdown. Literal expressions are
   compared as text. DMN 1.1 and 1.2 files are migrated to 1.3; other versions are reported as unsupported.
-  A `.dmn` file in conflict shows a message instead; there is no merge window, element history or DRD layout
-  diff for DMN.
+  In the merge window of a `.dmn` file, and in the DMN Diff tab while the file is in conflict, a switch above the
+  table shows the changes of *Ours*, the *Result* or *Theirs* against the base; rules, columns and decisions both
+  sides changed are outlined – loudly while the conflict is open – and the *Conflicts* chip counts the open ones.
+  Stepping or clicking puts the caret of the result column (in a conflict: of the file's editor, with *Follow caret*)
+  on the rule, and the caret in it selects the rule.
 
   ![The merged decision table of "Approve loan" next to the DRD: the hit policy changed, a column and a rule added, a rule removed and one moved, a cell edited](docs/images/dmn.png)
 - **Diagram ↔ XML** – double-click an element to open the XML editor on it; **Follow caret** (off by default)

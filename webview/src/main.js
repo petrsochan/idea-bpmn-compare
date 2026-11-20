@@ -139,7 +139,14 @@ const dmnView = createDmnView({
   filter,
   changeList,
   repaint: repaintFully,
-  onRendered: () => zoom.updateControls()
+  onRendered: () => zoom.updateControls(),
+
+  // in a merge the result column of the merge window (or the file's editor, in a conflict) follows
+  onPicked: (id) => {
+    if (document.body.dataset.dmnMerge === 'true') {
+      revealInResult(id);
+    }
+  }
 });
 
 /** `entries` in the order of `ordered` (the same elements, as they do not change during a merge). */
@@ -277,6 +284,17 @@ function setDmn(payload) {
     mergeView.setMode('dmn');
     return dmnView.setDmn(payload);
   });
+}
+
+function setDmnMerge(payload) {
+  enqueue('dmn-merge', () => {
+    mergeView.setMode('dmn');
+    return dmnView.setDmnMerge(payload);
+  });
+}
+
+function setDmnMergeResult(spec) {
+  enqueue('dmn-result', () => dmnView.setDmnMergeResult(spec));
 }
 
 function setMergeResult(spec) {
@@ -428,6 +446,8 @@ function focusElement(id) {
 const hostApi = {
   setDiagrams,
   setDmn,
+  setDmnMerge,
+  setDmnMergeResult,
   setMerge,
   setMergeResult,
   setMiddle: mergeView.setMiddle,

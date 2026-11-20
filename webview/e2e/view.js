@@ -184,3 +184,19 @@ export async function showDmn(page, payload = {}) {
 
   await rendered(page, () => page.evaluate((p) => window.bpmnCompare.setDmn(p), full));
 }
+
+/** "Theirs" of the DMN merge: base DMN_REVISION, ours DMN_CURRENT; its changes are listed at its top. */
+export const DMN_THEIRS = readFileSync(path.join(here, 'fixtures', 'dmn-theirs.dmn'), 'utf8');
+
+/** Shows the DMN merge fixtures - the base as the result unless `sides` says otherwise - and waits for it. */
+export async function showDmnMerge(page, sides = {}) {
+  const full = {
+    ours: { xml: DMN_CURRENT, label: 'Ours · HEAD' },
+    base: { xml: DMN_REVISION, label: 'Base' },
+    theirs: { xml: DMN_THEIRS, label: 'Theirs · MERGE_HEAD' },
+    result: { xml: DMN_REVISION, label: 'Result' },
+    ...sides
+  };
+
+  await rendered(page, () => page.evaluate((p) => window.bpmnCompare.setDmnMerge(p), full));
+}

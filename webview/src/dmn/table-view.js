@@ -119,12 +119,14 @@ export function renderHeader(container, change) {
  * @param {boolean} options.onlyChanged show only rules with a change the filter shows
  * @param {string | null} options.selectedId the rule or column stepped to, highlighted
  * @param {(kinds: Set<string>) => boolean} options.isVisible whether the filter shows a rule with these kinds
+ * @param {(id: string) => string} [options.classOf] extra classes of a rule's row or a column's header, by id:
+ *   in a merge, whether both sides changed it
  */
-export function renderTable(container, change, { onlyChanged, selectedId, isVisible }) {
+export function renderTable(container, change, { onlyChanged, selectedId, isVisible, classOf = () => '' }) {
   container.textContent = '';
 
   if (change.table) {
-    container.append(tableOf(change.table, { onlyChanged, selectedId, isVisible }));
+    container.append(tableOf(change.table, { onlyChanged, selectedId, isVisible, classOf }));
   } else if (change.literal) {
     const literal = change.literal;
     const kind = literal.old === null ? 'added' : literal.new === null ? 'removed' : literal.changed ? 'changed' : '';
@@ -147,13 +149,20 @@ export function renderNote(container, text) {
   container.append(el('p', 'dmn-note', text));
 }
 
-function tableOf(table, { onlyChanged, selectedId, isVisible }) {
+function tableOf(table, { onlyChanged, selectedId, isVisible, classOf }) {
   const node = el('table', 'dmn-rules');
   const head = el('tr');
   const firstOutput = table.columns.find((column) => column.type === 'output');
 
   /** Classes a header or body cell of a column carries: its type, kind and the input | output divider. */
   const columnClass = (column) => column.type + ' ' + column.kind + (column === firstOutput ? ' first-output' : '');
+  const addClasses = (node, id) => {
+    const extra = classOf(id);
+
+    if (extra) {
+      node.classList.add(...extra.split(' '));
+    }
+  };
 
   head.append(el('th', 'number', '#'));
 
@@ -178,6 +187,7 @@ function tableOf(table, { onlyChanged, selectedId, isVisible }) {
 
     th.dataset.columnId = column.id;
     th.classList.toggle('selected', column.id === selectedId);
+    addClasses(th, column.id);
     head.append(th);
   }
 
@@ -194,7 +204,10 @@ function tableOf(table, { onlyChanged, selectedId, isVisible }) {
       continue;
     }
 
-    fragment.append(ruleRow(rule, table.columns, columnClass, selectedId));
+    const row = ruleRow(rule, table.columns, columnClass, selectedId);
+
+    addClasses(row, rule.id);
+    fragment.append(row);
   }
 
   if (!fragment.childNodes.length) {

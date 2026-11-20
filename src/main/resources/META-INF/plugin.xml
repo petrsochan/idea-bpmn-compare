@@ -32,7 +32,9 @@
                   alt="A merge halfway resolved: ours, the result and theirs, with the open conflict outlined in every diagram"
                   width="700"/></p></li>
       <li><b>DMN decision tables</b> – the same comparison for <code>.dmn</code> files: the decision requirements diagram
-          with its decisions marked, and the rules of each decision table side by side, with every changed cell highlighted.
+          with its decisions marked, and the rules of each decision table side by side, with every changed cell highlighted;
+          in the merge window and in a conflict, the changes of ours, theirs and the result with the rules both sides
+          changed marked.
           <p><img src="https://raw.githubusercontent.com/petrsochan/idea-bpmn-compare/main/docs/images/dmn.png"
                   alt="The merged decision table of a changed decision next to the decision requirements diagram"
                   width="700"/></p></li>
@@ -63,7 +65,7 @@
         <fileEditorProvider implementation="com.github.bpmncompare.BpmnCompareEditorProvider"/>
         <!-- the BPMN view as an alternative in every IDE diff window; the text diff stays the default -->
         <diff.DiffTool implementation="com.github.bpmncompare.BpmnDiffTool"/>
-        <!-- the diagrams above the text merge of a BPMN file; wraps the IDE's text merge, see BpmnMergeTool -->
+        <!-- the diagrams (DMN: decision tables) above the text merge; wraps the IDE's text merge, see BpmnMergeTool -->
         <diff.merge.MergeTool implementation="com.github.bpmncompare.BpmnMergeTool"/>
     </extensions>
 

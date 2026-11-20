@@ -62,7 +62,7 @@ class BpmnMergeViewerTest {
         result = EditorFactory.getInstance().createDocument(RESULT);
         text = new FakeTextMerge();
         viewer = new BpmnMergeViewer(List.of("<ours/>", "<base/>", "<theirs/>"), List.of("Ours", "Base", "Theirs"),
-                result, text);
+                result, DiagramKind.BPMN, text);
     }
 
     @AfterEach
@@ -93,6 +93,17 @@ class BpmnMergeViewerTest {
         assertSame(text.ownAction, components.toolbarActions.get(0));
         assertSame(text.closeHandler, components.closeHandler);
         assertEquals("Show BPMN Diagrams", toggle(components).getTemplateText());
+    }
+
+    @Test
+    void theMergeOfADmnFileShowsItsDecisionTables() {
+        BpmnMergeViewer dmn = new BpmnMergeViewer(List.of("", "", ""), List.of(), result, DiagramKind.DMN, new FakeTextMerge());
+        try {
+            assertEquals("Show DMN Decision Tables", toggle(dmn.init()).getTemplateText());
+            assertTrue(containsLabel(dmn.getComponent(), "DMN decision tables of the merge"));
+        } finally {
+            Disposer.dispose(dmn);
+        }
     }
 
     @Test
@@ -176,7 +187,7 @@ class BpmnMergeViewerTest {
 
     @Test
     void closingTheWindowDisposesTheTextMerge() {
-        BpmnMergeViewer closing = new BpmnMergeViewer(List.of("", "", ""), List.of(), result, text);
+        BpmnMergeViewer closing = new BpmnMergeViewer(List.of("", "", ""), List.of(), result, DiagramKind.BPMN, text);
 
         Disposer.dispose(closing);
 

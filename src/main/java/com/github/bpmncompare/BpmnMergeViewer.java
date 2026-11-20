@@ -17,6 +17,7 @@ import com.intellij.openapi.editor.event.CaretEvent;
 import com.intellij.openapi.editor.event.CaretListener;
 import com.intellij.openapi.project.DumbAware;
 import com.intellij.openapi.util.Disposer;
+import com.intellij.openapi.util.text.StringUtil;
 import com.intellij.ui.OnePixelSplitter;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -35,6 +36,7 @@ final class BpmnMergeViewer implements MergeTool.MergeViewer {
     private static final float DEFAULT_DIAGRAMS_PROPORTION = 0.4f;
 
     private final MergeTool.MergeViewer text;
+    private final DiagramKind kind;
     private final Document result;
     /** The caret is being moved by the diagrams, not by the user. */
     private boolean revealing;
@@ -42,24 +44,28 @@ final class BpmnMergeViewer implements MergeTool.MergeViewer {
     private final OnePixelSplitter splitter = new OnePixelSplitter(true, SPLITTER_KEY, DEFAULT_DIAGRAMS_PROPORTION);
 
     /** The viewer of a merge request; ours, base and theirs are read once, as they do not change during it. */
-    static BpmnMergeViewer of(TextMergeRequest request, MergeTool.MergeViewer text) {
+    static BpmnMergeViewer of(TextMergeRequest request, DiagramKind kind, MergeTool.MergeViewer text) {
         List<String> sideTexts = request.getContents().stream()
                 .map(DocumentContent::getDocument)
                 .map(Document::getText)
                 .toList();
-        return new BpmnMergeViewer(sideTexts, request.getContentTitles(), request.getOutputContent().getDocument(), text);
+        return new BpmnMergeViewer(sideTexts, request.getContentTitles(), request.getOutputContent().getDocument(),
+                kind, text);
     }
 
     /**
      * @param sideTexts ours, base and theirs
      * @param titles    their titles
      * @param result    the result document the text merge edits
+     * @param kind      BPMN or DMN
      * @param text      the text merge it wraps
      */
-    BpmnMergeViewer(List<String> sideTexts, List<String> titles, Document result, MergeTool.MergeViewer text) {
+    BpmnMergeViewer(List<String> sideTexts, List<String> titles, Document result, DiagramKind kind,
+                    MergeTool.MergeViewer text) {
         this.text = text;
+        this.kind = kind;
         this.result = result;
-        this.diagrams = new BpmnMergePanel(sideTexts, titles, result, this::revealInResult);
+        this.diagrams = new BpmnMergePanel(sideTexts, titles, result, kind, this::revealInResult);
         splitter.setSecondComponent(text.getComponent());
 
         // the other direction: the caret in the result column selects its element in the diagrams
@@ -164,7 +170,8 @@ final class BpmnMergeViewer implements MergeTool.MergeViewer {
     private final class ToggleDiagramsAction extends ToggleAction implements DumbAware {
 
         ToggleDiagramsAction() {
-            super("Show BPMN Diagrams", "Show the diagrams of ours, the result and theirs above the text merge",
+            super("Show " + StringUtil.capitalizeWords(kind.displayName(), true),
+                    "Show the " + kind.displayName() + " of ours, the result and theirs above the text merge",
                     AllIcons.Actions.Preview);
         }
 

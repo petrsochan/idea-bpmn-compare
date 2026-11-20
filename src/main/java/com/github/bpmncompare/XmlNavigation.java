@@ -78,10 +78,7 @@ final class XmlNavigation {
     }
 
     private void selectElementAt(Document document, int offset) {
-        // a DMN table keeps its cells in child elements without an own position in the diagrams
-        String id = kind == DiagramKind.DMN
-                ? BpmnXmlLocator.enclosingIdAt(document.getText(), offset)
-                : BpmnXmlLocator.elementIdAt(document.getText(), offset);
+        String id = kind.idAt(document.getText(), offset);
         if (id != null) {
             selectInDiagrams.accept(id);
         }

@@ -339,24 +339,6 @@ test.describe('DMN', () => {
     await expect(page.locator('#dmn-table tr[data-rule-id]')).toHaveCount(0);
   });
 
-  test('a file in conflict says so in the DRD pane, the table area and the summary', async ({ page }) => {
-    const conflict = 'This file is in conflict. Resolve it in the merge window.';
-
-    await openDmn(page);
-    await showDmn(page, {
-      left: { label: 'working copy · loan.dmn', message: conflict, conflict: true },
-      right: { label: null, message: '' }
-    });
-
-    await expect(page.locator('#pane-drd .message')).toHaveText(conflict);
-    await expect(page.locator('#pane-drd .label')).toHaveText('working copy · loan.dmn');
-    await expect(page.locator('#dmn-table .dmn-content')).toHaveText(conflict);
-    await expect(page.locator('#summary-note')).toHaveText(conflict);
-    await expect(page.locator('#dmn-table tr[data-rule-id]')).toHaveCount(0);
-    await expect(page.locator('body')).not.toContainText('cannot be read');
-    await expect(page.locator('body')).not.toContainText('not available');
-  });
-
   test('the DRD fits into its pane, also after the change list is toggled', async ({ page }) => {
     await page.setViewportSize({ width: 1400, height: 800 });
     await openDmn(page);

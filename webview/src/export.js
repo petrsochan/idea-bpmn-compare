@@ -166,7 +166,7 @@ function columnName(column) {
 }
 
 /** Whitespace runs, newlines included, as one space, so a name cannot break a heading or a list line. */
-function oneLine(text) {
+export function oneLine(text) {
   return typeof text === 'string' ? text.replace(/\s+/g, ' ').trim() : text;
 }
 
