@@ -115,7 +115,8 @@ test.describe('element menu and history', () => {
     const entries = answer.entries.split('\u001e').map((entry) => entry.split('\u001f'));
 
     expect(answer.token).toBe('t1');
-    expect(entries).toEqual([ [ 'c1', 'changed', expect.stringContaining('Verify availability') ] ]);
+    expect(entries).toEqual([ [ 'c1', 'changed', expect.stringContaining('Verify availability'), 'Task_Check' ] ]);
+    expect(answer.id).toBe('Task_Check');
   });
 });
 

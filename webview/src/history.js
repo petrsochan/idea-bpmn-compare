@@ -34,22 +34,30 @@ export async function commitChange(id, before, after, moddle = new BpmnModdle())
  * commit's `after`, so sending and parsing them per commit would double both. Each version is parsed
  * once and shared by the commits that use it - the differ does not modify the definitions it reads.
  *
+ * The element is followed across a change of its id: a commit that seems to add it, while it removes one element
+ * of the same type and name, gave that element the new id - it is listed as `Id changed`, and the commits before
+ * it are asked about the old id. Each entry carries the id it is about; the entry of the id change carries the id
+ * followed from then on as `previousId`.
+ *
  * @param {Object<string, string>} blobs blob id -> BPMN XML
- * @param {Array<{ hash: string, before: string|null, after: string|null }>} commits blob ids, null = absent
- * @returns {Promise<Array<{ hash: string, kinds: string[], summary: string }>>}
+ * @param {Array<{ hash: string, before: string|null, after: string|null }>} commits blob ids, null = absent,
+ *   newest first
+ * @returns {Promise<Array<{ hash: string, kinds: string[], summary: string, id: string, previousId?: string }>>}
  */
 export function chunkChanges(id, blobs, commits, moddle = new BpmnModdle()) {
-  return chunkWith(blobs, commits, (xml) => parse(moddle, xml), (oldDefs, newDefs) => changeBetween(id, oldDefs, newDefs));
+  return chunkWith(id, blobs, commits, (xml) => parse(moddle, xml), changeBetween, predecessor);
 }
 
 /**
  * The commits of one chunk whose change `between` reports, in their order - {@link chunkChanges} for any kind of
- * file: `parse` reads a version (resolving to {@link BROKEN} when it cannot), `between` tells what one commit did.
+ * file: `parse` reads a version (resolving to {@link BROKEN} when it cannot), `between` tells what one commit did
+ * to an id, `predecessorOf` which element of the old version the commit gave this id, if any.
  *
  * @param {(xml: string) => Promise<object>} parseXml
- * @param {(oldDefs: object|null, newDefs: object|null) => ({ kinds: string[], summary: string } | null)} between
+ * @param {(id: string, oldDefs: object|null, newDefs: object|null) => ({ kinds: string[], summary: string } | null)} between
+ * @param {(id: string, oldDefs: object, newDefs: object) => (string | null)} [predecessorOf]
  */
-export async function chunkWith(blobs, commits, parseXml, between) {
+export async function chunkWith(id, blobs, commits, parseXml, between, predecessorOf = () => null) {
   const parsed = new Map();
   const version = (blobId) => {
     if (blobId == null) {
@@ -64,19 +72,59 @@ export async function chunkWith(blobs, commits, parseXml, between) {
     return parsed.get(blobId);
   };
   const entries = [];
+  let current = id;
 
   for (const commit of commits) {
     const oldDefs = await version(commit.before);
     const newDefs = await version(commit.after);
-    const change = oldDefs === BROKEN || newDefs === BROKEN ? null : between(oldDefs, newDefs);
+    const change = oldDefs === BROKEN || newDefs === BROKEN ? null : between(current, oldDefs, newDefs);
 
-    if (change) {
-      entries.push({ hash: commit.hash, ...change });
+    if (!change) {
+      continue;
+    }
+
+    const previous = oldDefs && newDefs && change.kinds.includes('added') ? predecessorOf(current, oldDefs, newDefs) : null;
+
+    if (previous) {
+      entries.push({ hash: commit.hash, ...idChange(previous, current), id: current, previousId: previous });
+      current = previous;
+    } else {
+      entries.push({ hash: commit.hash, ...change, id: current });
     }
   }
 
   return entries;
 }
+
+/** The entry of a commit that gave an element a new id. */
+function idChange(previous, current) {
+  return historyEntry([ 'changed' ], [ 'id: ' + previous + ' → ' + current ]);
+}
+
+/**
+ * The element of `oldDefs` that the commit replaced by `id`: the only one removed by it that has the type and the
+ * (non-empty) name of `id` in `newDefs`. Null when there is no such element or more than one.
+ *
+ * @param {(defs: object) => Object<string, object>} elementsOf the elements of a version by id
+ */
+export function predecessorBy(elementsOf) {
+  return (id, oldDefs, newDefs) => {
+    const newElements = elementsOf(newDefs);
+    const element = newElements[id];
+    const name = element && (element.name || '').trim();
+
+    if (!name) {
+      return null;
+    }
+
+    const candidates = Object.entries(elementsOf(oldDefs)).filter(([ oldId, old ]) =>
+      !(oldId in newElements) && old.$type === element.$type && (old.name || '').trim() === name);
+
+    return candidates.length === 1 ? candidates[0][0] : null;
+  };
+}
+
+const predecessor = predecessorBy(elementsById);
 
 /** Marks a version that does not parse: one broken commit must not end the whole history. */
 export const BROKEN = Symbol('broken');

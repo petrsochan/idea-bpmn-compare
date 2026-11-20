@@ -75,7 +75,7 @@ test.describe('DMN element history', () => {
     const [ answer ] = await sentToHost(page, 'historyChunk');
     const entries = answer.entries.split('\u001e').map((entry) => entry.split('\u001f'));
 
-    expect(entries).toEqual([ [ 'c1', 'changed', 'Changed: Amount: [3000..10000] → [3000..20000]' ] ]);
+    expect(entries).toEqual([ [ 'c1', 'changed', 'Changed: Amount: [3000..10000] → [3000..20000]', 'R2' ] ]);
   });
 
   test('a diff opened from the history selects the element', async ({ page }) => {

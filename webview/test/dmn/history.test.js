@@ -83,3 +83,16 @@ test('a chunk lists the commits that changed the element, a broken version skipp
     [ 'c1', 'Added' ]
   ]);
 });
+
+test('a decision whose id changed is followed to its old id', async () => {
+  const renamed = CURRENT.replaceAll('Decision_Approve', 'Decision_Approval');
+  const entries = await dmnChunkChanges('Decision_Approval', { a: REVISION, b: CURRENT, c: renamed }, [
+    { hash: 'c2', before: 'b', after: 'c' },
+    { hash: 'c1', before: 'a', after: 'b' }
+  ]);
+
+  assert.deepEqual(entries.map((e) => [ e.hash, e.id, e.summary.slice(0, 50) ]), [
+    [ 'c2', 'Decision_Approval', 'Changed: id: Decision_Approve → Decision_Approval' ],
+    [ 'c1', 'Decision_Approve', 'Changed: hit policy: UNIQUE → FIRST; requirement a' ]
+  ]);
+});

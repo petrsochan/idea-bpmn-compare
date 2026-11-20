@@ -1,6 +1,6 @@
 import { KINDS } from '../changes.js';
 import { KIND_LABEL } from '../format.js';
-import { BROKEN, chunkWith, historyEntry } from '../history.js';
+import { BROKEN, chunkWith, historyEntry, predecessorBy } from '../history.js';
 import { compareDmn, dmnSteps } from './compare.js';
 import { parseDmn } from './load.js';
 
@@ -41,9 +41,17 @@ export function dmnCommitChange(id, oldDefs, newDefs) {
   return step.target === 'rule' ? ruleEntry(change, id) : columnEntry(change, id);
 }
 
-/** The commits of one chunk that changed the element, as {@link chunkChanges} of the BPMN history. */
+/**
+ * The commits of one chunk that changed the element, as {@link chunkChanges} of the BPMN history - a decision is
+ * followed across a change of its id too.
+ */
 export function dmnChunkChanges(id, blobs, commits) {
-  return chunkWith(blobs, commits, parse, (oldDefs, newDefs) => dmnCommitChange(id, oldDefs, newDefs));
+  return chunkWith(id, blobs, commits, parse, dmnCommitChange, predecessorBy(drgElementsById));
+}
+
+/** The DRG elements of a version by id. */
+function drgElementsById(defs) {
+  return Object.fromEntries((defs.drgElement || []).map((element) => [ element.id, element ]));
 }
 
 async function parse(xml) {

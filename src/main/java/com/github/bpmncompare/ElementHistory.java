@@ -66,17 +66,24 @@ final class ElementHistory {
         void computeHistory(Map<String, Object> args);
     }
 
-    /** One commit that changed the element, as the page reported it. */
-    record Entry(String hash, List<String> kinds, String summary) {
+    /**
+     * One commit that changed the element, as the page reported it.
+     *
+     * @param id the element's id in that commit - it differs from the one asked about once the history went past
+     *           a commit that changed the id; {@code null} when the page did not say
+     */
+    record Entry(String hash, List<String> kinds, String summary, @Nullable String id) {
     }
 
-    private record Row(HistoryCommit commit, String summary) {
+    private record Row(HistoryCommit commit, String summary, String id) {
     }
 
     private final Project project;
     private final VirtualFile file;
     private final GitRepository repository;
     private final String id;
+    /** The id asked about in the next chunk: the page follows the element across a change of its id. */
+    private volatile String currentId;
     private final String name;
     private final Page page;
     private final BlockingQueue<Map<String, Object>> answers = new LinkedBlockingQueue<>();
@@ -89,6 +96,7 @@ final class ElementHistory {
         this.file = file;
         this.repository = repository;
         this.id = id;
+        this.currentId = id;
         this.name = name;
         this.page = page;
     }
@@ -191,7 +199,8 @@ final class ElementHistory {
         for (HistoryCommit commit : chunk) {
             byHash.put(commit.hash(), commit);
         }
-        page.computeHistory(chunkArgs(token, id, BpmnFiles.kindOf(file), chunk, blobs));
+        String asked = currentId;
+        page.computeHistory(chunkArgs(token, asked, BpmnFiles.kindOf(file), chunk, blobs));
 
         Map<String, Object> answer =
                 awaitAnswer(answers, () -> stopped || indicator.isCanceled(), ANSWER_TIMEOUT_MS, POLL_MS);
@@ -206,9 +215,10 @@ final class ElementHistory {
         for (Entry entry : decodeEntries((String) answer.get("entries"))) {
             HistoryCommit commit = byHash.get(entry.hash());
             if (commit != null) {
-                rows.add(new Row(commit, entry.summary()));
+                rows.add(new Row(commit, entry.summary(), entry.id() != null ? entry.id() : asked));
             }
         }
+        currentId = nextId(answer, asked);
         return rows;
     }
 
@@ -274,16 +284,23 @@ final class ElementHistory {
         return blob == null ? null : blobs.get(blob);
     }
 
-    /** Entries separated by U+001E, fields (hash, comma-separated kinds, summary) by U+001F. */
+    /** The id to ask about in the next chunk: the page's answer says when a commit changed it. */
+    static String nextId(Map<String, Object> answer, String asked) {
+        Object next = answer.get("id");
+        return next instanceof String text && !text.isEmpty() ? text : asked;
+    }
+
+    /** Entries separated by U+001E, fields (hash, comma-separated kinds, summary and optionally the id) by U+001F. */
     static List<Entry> decodeEntries(@Nullable String encoded) {
         List<Entry> entries = new ArrayList<>();
         if (encoded == null || encoded.isEmpty()) {
             return entries;
         }
         for (String entry : encoded.split("\u001e")) {
-            String[] fields = entry.split("\u001f", 3);
-            if (fields.length == 3) {
-                entries.add(new Entry(fields[0], List.of(fields[1].split(",")), fields[2]));
+            String[] fields = entry.split("\u001f", 4);
+            if (fields.length >= 3) {
+                String id = fields.length == 4 && !fields[3].isEmpty() ? fields[3] : null;
+                entries.add(new Entry(fields[0], List.of(fields[1].split(",")), fields[2], id));
             }
         }
         return entries;
@@ -322,14 +339,14 @@ final class ElementHistory {
 
             @Override
             public PopupStep<?> onChosen(Row row, boolean finalChoice) {
-                return doFinalStep(() -> openDiff(row.commit(), blobs));
+                return doFinalStep(() -> openDiff(row.commit(), row.id(), blobs));
             }
         };
         JBPopupFactory.getInstance().createListPopup(step, 20).show(anchor);
     }
 
     /** The commit against its first parent, in the BPMN view, centred on the element. */
-    private void openDiff(HistoryCommit commit, Map<String, String> blobs) {
+    private void openDiff(HistoryCommit commit, String elementId, Map<String, String> blobs) {
         DiffContentFactory factory = DiffContentFactory.getInstance();
         SimpleDiffRequest request = new SimpleDiffRequest(
                 file.getName() + " · " + commit.shortHash() + " " + commit.subject(),
@@ -337,7 +354,7 @@ final class ElementHistory {
                 content(factory, text(blobs, commit.afterBlob())),
                 commit.shortHash() + "^",
                 commit.shortHash() + "  " + StringUtil.shortenTextWithEllipsis(commit.subject(), SUBJECT_MAX, 0));
-        request.putUserData(FOCUS_ELEMENT, id);
+        request.putUserData(FOCUS_ELEMENT, elementId);
         SimpleDiffRequestChain chain = new SimpleDiffRequestChain(request);
         // read from the diff window's context, which for a chain is the chain itself
         chain.putUserData(DiffUserDataKeysEx.FORCE_DIFF_TOOL, new BpmnDiffTool());

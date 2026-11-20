@@ -118,9 +118,10 @@ const historyModdle = new BpmnModdle();
  * responsive, and answers the host exactly once per call - the host waits for that answer.
  *
  * The host reads flat objects of string values only, so the entries travel as one string: entries
- * separated by U+001E, fields (hash, comma-separated kinds, summary) by U+001F. Neither can occur
- * inside a field - ids and kinds never contain them, and the summary quotes values with
- * JSON.stringify, which escapes every control character.
+ * separated by U+001E, fields (hash, comma-separated kinds, summary, the element's id in that commit) by U+001F.
+ * Neither can occur inside a field - ids and kinds never contain them, and the summary quotes values with
+ * JSON.stringify, which escapes every control character. `id` is the id to ask about in the next, older chunk:
+ * it differs from the one asked about when a commit of this chunk changed the element's id.
  *
  * `kind` is `dmn` for a DMN file; anything else is BPMN.
  */
@@ -129,10 +130,11 @@ export async function computeHistory({ token, id, blobs, commits, kind }) {
     const changes = kind === 'dmn'
       ? dmnChunkChanges(id, blobs || {}, commits || [])
       : chunkChanges(id, blobs || {}, commits || [], historyModdle);
-    const entries = (await changes)
-      .map((entry) => [ entry.hash, entry.kinds.join(','), entry.summary ].join('\u001f'));
+    const list = await changes;
+    const renamed = list.filter((entry) => entry.previousId).pop();
+    const entries = list.map((entry) => [ entry.hash, entry.kinds.join(','), entry.summary, entry.id ].join('\u001f'));
 
-    sendToHost({ command: 'historyChunk', token, entries: entries.join('\u001e') });
+    sendToHost({ command: 'historyChunk', token, entries: entries.join('\u001e'), id: renamed ? renamed.previousId : id });
   } catch (err) {
     console.error('[bpmn-compare] history failed', err);
     sendToHost({ command: 'historyChunk', token, error: String(err && err.message || err) });

@@ -23,8 +23,26 @@ class ElementHistoryTest {
         List<ElementHistory.Entry> entries = ElementHistory.decodeEntries(encoded);
 
         assertEquals(List.of(
-                new ElementHistory.Entry("abc", List.of("changed"), "Changed: name: \"A\" → \"B\""),
-                new ElementHistory.Entry("def", List.of("changed", "layout"), "Changed + Moved")), entries);
+                new ElementHistory.Entry("abc", List.of("changed"), "Changed: name: \"A\" → \"B\"", null),
+                new ElementHistory.Entry("def", List.of("changed", "layout"), "Changed + Moved", null)), entries);
+    }
+
+    @Test
+    void anEntryNamesTheIdTheElementHadInItsCommit() {
+        String encoded = "abc\u001fchanged\u001fChanged: id: Task_1 → Activity_1\u001fActivity_1"
+                + "\u001e" + "def\u001fchanged\u001fChanged: name: \"A\" → \"B\"\u001fTask_1";
+
+        assertEquals(List.of(
+                new ElementHistory.Entry("abc", List.of("changed"), "Changed: id: Task_1 → Activity_1", "Activity_1"),
+                new ElementHistory.Entry("def", List.of("changed"), "Changed: name: \"A\" → \"B\"", "Task_1")),
+                ElementHistory.decodeEntries(encoded));
+    }
+
+    @Test
+    void theNextChunkAsksAboutTheIdThePageFollows() {
+        assertEquals("Task_1", ElementHistory.nextId(Map.of("id", "Task_1"), "Activity_1"));
+        assertEquals("Activity_1", ElementHistory.nextId(Map.of(), "Activity_1"));
+        assertEquals("Activity_1", ElementHistory.nextId(Map.of("id", ""), "Activity_1"));
     }
 
     @Test
@@ -102,7 +120,7 @@ class ElementHistoryTest {
 
     @Test
     void skipsMalformedEntries() {
-        assertEquals(List.of(new ElementHistory.Entry("abc", List.of("added"), "Added")),
+        assertEquals(List.of(new ElementHistory.Entry("abc", List.of("added"), "Added", null)),
                 ElementHistory.decodeEntries("broken\u001e" + "abc\u001fadded\u001fAdded"));
     }
 }
