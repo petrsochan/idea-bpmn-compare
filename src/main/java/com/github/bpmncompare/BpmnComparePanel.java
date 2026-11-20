@@ -286,7 +286,9 @@ final class BpmnComparePanel extends JPanel implements Disposable {
     private void showElementHistory(Map<String, Object> message) {
         // each pane reads the history of its own file - in a diff of two files they differ
         VirtualFile file = "right".equals(message.get("side")) ? rightFile : this.file;
-        GitRepository repository = file == null ? null : GitRevisions.repositoryFor(project, file);
+        // on the EDT: the quick lookup reads the cache, as the menu that offered the history did
+        GitRepository repository = file == null ? null
+                : GitRepositoryManager.getInstance(project).getRepositoryForFileQuick(file);
         if (history != null || repository == null || webView.component() == null) {
             return;
         }
