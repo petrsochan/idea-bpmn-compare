@@ -38,8 +38,12 @@ const ONLY_CHANGED_KEY = 'bpmnCompare.dmnOnlyChanged';
  * @param {() => void} options.onRendered after every render
  * @param {() => void} options.repaint
  * @param {(id: string) => void} [options.onPicked] the user picked a step, decision, rule or column - not the host
+ * @param {(side: string, id: string, name: string, x: number, y: number) => void} [options.onElementMenu] a decision,
+ *   rule or column of a side's file was right-clicked at x, y: the menu with its history
  */
-export function createDmnView({ panes, zoom, filter, changeList, onRendered, repaint, onPicked = () => {} }) {
+export function createDmnView({
+  panes, zoom, filter, changeList, onRendered, repaint, onPicked = () => {}, onElementMenu = () => {}
+}) {
   const list = document.getElementById('change-list');
   const title = document.querySelector('#dmn-table .dmn-title');
   const content = document.querySelector('#dmn-table .dmn-content');
@@ -52,6 +56,7 @@ export function createDmnView({ panes, zoom, filter, changeList, onRendered, rep
     repaint,
     isDecision: (id) => index.has(id) && index.get(id).decisionId === id,
     onClick: (id) => pick(id),
+    onContextMenu: (id, side, event) => elementMenu(side, id, event),
 
     // a past revision has no document to open: only the working copy's DRD answers a double-click
     onDblClick: (id) => {
@@ -108,6 +113,11 @@ export function createDmnView({ panes, zoom, filter, changeList, onRendered, rep
     const [ newSide, oldSide ] = await Promise.all([ readSide(payload.left || {}), readSide(payload.right || {}) ]);
 
     await show(newSide, oldSide, !!payload.preserveView);
+
+    // a diff window opened from the element history shows the element it was opened for
+    if (payload.focus) {
+      select(payload.focus);
+    }
   }
 
   /** Compares old → new and renders it. */
@@ -517,6 +527,45 @@ export function createDmnView({ panes, zoom, filter, changeList, onRendered, rep
     }
   }
 
+  /**
+   * The element menu of a decision, rule or column; not in a merge, which has no single file to read the history
+   * of. A removed element only exists in the revision, the other side.
+   */
+  function elementMenu(side, id, event) {
+    if (merge) {
+      return;
+    }
+
+    const where = index.get(id);
+
+    if (where) {
+      onElementMenu(side, id, nameOf(id, where), event.clientX, event.clientY);
+    }
+  }
+
+  /** How the element menu names an element: a decision by its name, a rule by its number, a column by its header. */
+  function nameOf(id, where) {
+    const change = byId.get(where.decisionId);
+
+    if (where.decisionId === id) {
+      return change ? decisionName(change) : id;
+    }
+
+    const table = change && change.table;
+    const rule = table && table.rules.find((r) => r.id === id);
+    const column = table && table.columns.find((c) => c.id === id);
+
+    if (rule) {
+      return 'Rule ' + (rule.number ?? rule.oldNumber);
+    }
+
+    if (column) {
+      return column.label.new ?? column.label.old ?? column.expression.new ?? column.expression.old ?? id;
+    }
+
+    return id;
+  }
+
   /** Steps to the next (+1) or previous (-1) visible step, wrapping around. */
   function goToChange(step) {
     const visible = visibleSteps();
@@ -588,6 +637,16 @@ export function createDmnView({ panes, zoom, filter, changeList, onRendered, rep
 
     if (node) {
       pick(node.dataset.ruleId || node.dataset.columnId);
+    }
+  });
+
+  content.addEventListener('contextmenu', (event) => {
+    const node = event.target.closest('tr[data-rule-id], th[data-column-id]');
+
+    event.preventDefault();
+
+    if (node) {
+      elementMenu(node.classList.contains('removed') ? 'right' : 'left', node.dataset.ruleId || node.dataset.columnId, event);
     }
   });
 

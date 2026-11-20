@@ -41,9 +41,10 @@ class ElementHistoryTest {
                 new HistoryCommit("c1", "c1", "2026-11-01", "A", "first", null, "v1"));
         Map<String, String> blobs = Map.of("v1", "<one/>", "v2", "<two/>", "v3", "<three/>", "v0", "<unused/>");
 
-        Map<String, Object> args = ElementHistory.chunkArgs("tok", "Task_1", chunk, blobs);
+        Map<String, Object> args = ElementHistory.chunkArgs("tok", "Task_1", DiagramKind.BPMN, chunk, blobs);
 
         assertEquals("tok", args.get("token"));
+        assertEquals("bpmn", args.get("kind"));
         assertEquals("Task_1", args.get("id"));
         assertEquals(Map.of("v1", "<one/>", "v2", "<two/>", "v3", "<three/>"), args.get("blobs"));
         List<?> commits = (List<?>) args.get("commits");
@@ -52,6 +53,13 @@ class ElementHistoryTest {
         assertEquals("c1", last.get("hash"));
         assertNull(last.get("before"));
         assertEquals("v1", last.get("after"));
+    }
+
+    @Test
+    void aDmnFileIsComparedAsDmn() {
+        Map<String, Object> args = ElementHistory.chunkArgs("tok", "Rule_1", DiagramKind.DMN, List.of(), Map.of());
+
+        assertEquals("dmn", args.get("kind"));
     }
 
     @Test

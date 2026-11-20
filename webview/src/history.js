@@ -38,7 +38,18 @@ export async function commitChange(id, before, after, moddle = new BpmnModdle())
  * @param {Array<{ hash: string, before: string|null, after: string|null }>} commits blob ids, null = absent
  * @returns {Promise<Array<{ hash: string, kinds: string[], summary: string }>>}
  */
-export async function chunkChanges(id, blobs, commits, moddle = new BpmnModdle()) {
+export function chunkChanges(id, blobs, commits, moddle = new BpmnModdle()) {
+  return chunkWith(blobs, commits, (xml) => parse(moddle, xml), (oldDefs, newDefs) => changeBetween(id, oldDefs, newDefs));
+}
+
+/**
+ * The commits of one chunk whose change `between` reports, in their order - {@link chunkChanges} for any kind of
+ * file: `parse` reads a version (resolving to {@link BROKEN} when it cannot), `between` tells what one commit did.
+ *
+ * @param {(xml: string) => Promise<object>} parseXml
+ * @param {(oldDefs: object|null, newDefs: object|null) => ({ kinds: string[], summary: string } | null)} between
+ */
+export async function chunkWith(blobs, commits, parseXml, between) {
   const parsed = new Map();
   const version = (blobId) => {
     if (blobId == null) {
@@ -47,7 +58,7 @@ export async function chunkChanges(id, blobs, commits, moddle = new BpmnModdle()
 
     if (!parsed.has(blobId)) {
       // a blob the host could not read counts as broken
-      parsed.set(blobId, typeof blobs[blobId] === 'string' ? parse(moddle, blobs[blobId]) : BROKEN);
+      parsed.set(blobId, typeof blobs[blobId] === 'string' ? parseXml(blobs[blobId]) : BROKEN);
     }
 
     return parsed.get(blobId);
@@ -57,7 +68,7 @@ export async function chunkChanges(id, blobs, commits, moddle = new BpmnModdle()
   for (const commit of commits) {
     const oldDefs = await version(commit.before);
     const newDefs = await version(commit.after);
-    const change = oldDefs === BROKEN || newDefs === BROKEN ? null : changeBetween(id, oldDefs, newDefs);
+    const change = oldDefs === BROKEN || newDefs === BROKEN ? null : between(oldDefs, newDefs);
 
     if (change) {
       entries.push({ hash: commit.hash, ...change });
@@ -68,7 +79,7 @@ export async function chunkChanges(id, blobs, commits, moddle = new BpmnModdle()
 }
 
 /** Marks a version that does not parse: one broken commit must not end the whole history. */
-const BROKEN = Symbol('broken');
+export const BROKEN = Symbol('broken');
 
 async function parse(moddle, xml) {
   try {
@@ -104,10 +115,19 @@ export function elementsById(defs) {
 }
 
 function result(kinds, attrs) {
+  const details = kinds.includes('changed') && attrs && Object.keys(attrs).length
+    ? describeAttrs(attrs).split('\n')
+    : [];
+
+  return historyEntry(kinds, details);
+}
+
+/** An entry of the history: its kinds, and a summary like `Changed: name: "a" → "b"; type: …`, cut to fit a row. */
+export function historyEntry(kinds, details) {
   let summary = kinds.map((k) => KIND_LABEL[k]).join(' + ');
 
-  if (kinds.includes('changed') && attrs && Object.keys(attrs).length) {
-    summary += ': ' + describeAttrs(attrs).split('\n').join('; ');
+  if (details.length) {
+    summary += ': ' + details.join('; ');
   }
 
   return { kinds, summary: summary.length > SUMMARY_MAX ? summary.slice(0, SUMMARY_MAX - 1) + '…' : summary };

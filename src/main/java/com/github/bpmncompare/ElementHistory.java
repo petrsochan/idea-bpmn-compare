@@ -42,8 +42,8 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
 
 /**
- * The commits that changed one element of a diagram: who, when and why, and from each of them the BPMN
- * diff of that commit.
+ * The commits that changed one element of a diagram - or a decision, rule or column of a DMN file: who, when and
+ * why, and from each of them the diff of that commit.
  *
  * <p>Git is read here, in two calls whatever the length of the history; deciding which commits touched
  * the element is left to the page, which runs the same differ as the view, so the list never disagrees
@@ -191,7 +191,7 @@ final class ElementHistory {
         for (HistoryCommit commit : chunk) {
             byHash.put(commit.hash(), commit);
         }
-        page.computeHistory(chunkArgs(token, id, chunk, blobs));
+        page.computeHistory(chunkArgs(token, id, BpmnFiles.kindOf(file), chunk, blobs));
 
         Map<String, Object> answer =
                 awaitAnswer(answers, () -> stopped || indicator.isCanceled(), ANSWER_TIMEOUT_MS, POLL_MS);
@@ -217,7 +217,8 @@ final class ElementHistory {
      * referring to them - in a linear history a commit's version before is the next one's version after,
      * so inlining the text per commit would send and parse each version twice.
      */
-    static Map<String, Object> chunkArgs(String token, String id, List<HistoryCommit> chunk, Map<String, String> blobs) {
+    static Map<String, Object> chunkArgs(String token, String id, @Nullable DiagramKind kind, List<HistoryCommit> chunk,
+                                         Map<String, String> blobs) {
         Map<String, Object> versions = new LinkedHashMap<>();
         List<Object> commits = new ArrayList<>();
         for (HistoryCommit commit : chunk) {
@@ -235,6 +236,8 @@ final class ElementHistory {
         Map<String, Object> args = new LinkedHashMap<>();
         args.put("token", token);
         args.put("id", id);
+        // the page compares DMN versions with the DMN view's comparison, anything else as BPMN
+        args.put("kind", kind == DiagramKind.DMN ? "dmn" : "bpmn");
         args.put("blobs", versions);
         args.put("commits", commits);
         return args;

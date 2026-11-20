@@ -146,7 +146,8 @@ const dmnView = createDmnView({
     if (document.body.dataset.dmnMerge === 'true') {
       revealInResult(id);
     }
-  }
+  },
+  onElementMenu: (side, id, name, x, y) => elementMenu.openAt(side, id, name, x, y)
 });
 
 /** `entries` in the order of `ordered` (the same elements, as they do not change during a merge). */

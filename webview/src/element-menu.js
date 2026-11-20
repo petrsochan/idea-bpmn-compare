@@ -1,5 +1,6 @@
 import { BpmnModdle } from 'bpmn-moddle';
 
+import { dmnChunkChanges } from './dmn/history.js';
 import { chunkChanges } from './history.js';
 import { sendToHost } from './host.js';
 import { setTip } from './tooltips.js';
@@ -45,18 +46,28 @@ export function createElementMenu({ panes, beforeOpen }) {
     }
 
     // the plane itself (a process, a subprocess drilled into) is not an element of the diagram
+    if (!element.parent || !element.businessObject || !original) {
+      return;
+    }
+
+    openAt(side, element.id, (element.businessObject.name || '').trim() || element.id, original.clientX, original.clientY);
+  }
+
+  /**
+   * Opens the menu for element `id` of a pane's file at a point of the page - an element of a diagram, or a rule,
+   * column or decision of a DMN table.
+   */
+  function openAt(side, id, name, clientX, clientY) {
     const state = historyState[side];
 
-    if (!element.parent || !element.businessObject || !state || (!state.available && !state.reason) || !original) {
+    if (!state || (!state.available && !state.reason)) {
       return;
     }
 
     beforeOpen();
 
-    const name = (element.businessObject.name || '').trim() || element.id;
-
     // strings only: the host reads flat objects of string values
-    target = { id: element.id, name, side, x: String(Math.round(original.clientX)), y: String(Math.round(original.clientY)) };
+    target = { id, name, side, x: String(Math.round(clientX)), y: String(Math.round(clientY)) };
     historyItem.textContent = 'History of "' + name + '"';
     historyItem.setAttribute('aria-disabled', String(!state.available));
     setTip(historyItem, state.available ? 'Commits that changed this element' : state.reason);
@@ -65,8 +76,8 @@ export function createElementMenu({ panes, beforeOpen }) {
 
     const box = menu.getBoundingClientRect();
 
-    menu.style.left = Math.max(0, Math.min(original.clientX, window.innerWidth - box.width - 4)) + 'px';
-    menu.style.top = Math.max(0, Math.min(original.clientY, window.innerHeight - box.height - 4)) + 'px';
+    menu.style.left = Math.max(0, Math.min(clientX, window.innerWidth - box.width - 4)) + 'px';
+    menu.style.top = Math.max(0, Math.min(clientY, window.innerHeight - box.height - 4)) + 'px';
   }
 
   function close() {
@@ -97,7 +108,7 @@ export function createElementMenu({ panes, beforeOpen }) {
     eventBus.on('canvas.viewbox.changing', close);
   }
 
-  return { setHistoryAvailable, close, isOpen };
+  return { setHistoryAvailable, openAt, close, isOpen };
 }
 
 const historyModdle = new BpmnModdle();
@@ -110,10 +121,15 @@ const historyModdle = new BpmnModdle();
  * separated by U+001E, fields (hash, comma-separated kinds, summary) by U+001F. Neither can occur
  * inside a field - ids and kinds never contain them, and the summary quotes values with
  * JSON.stringify, which escapes every control character.
+ *
+ * `kind` is `dmn` for a DMN file; anything else is BPMN.
  */
-export async function computeHistory({ token, id, blobs, commits }) {
+export async function computeHistory({ token, id, blobs, commits, kind }) {
   try {
-    const entries = (await chunkChanges(id, blobs || {}, commits || [], historyModdle))
+    const changes = kind === 'dmn'
+      ? dmnChunkChanges(id, blobs || {}, commits || [])
+      : chunkChanges(id, blobs || {}, commits || [], historyModdle);
+    const entries = (await changes)
       .map((entry) => [ entry.hash, entry.kinds.join(','), entry.summary ].join('\u001f'));
 
     sendToHost({ command: 'historyChunk', token, entries: entries.join('\u001e') });

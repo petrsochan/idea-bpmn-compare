@@ -69,6 +69,8 @@ Visual comparison of BPMN diagrams with any Git revision, powered by [bpmn.io](h
   sides changed are outlined – loudly while the conflict is open – and the *Conflicts* chip counts the open ones.
   Stepping or clicking puts the caret of the result column (in a conflict: of the file's editor, with *Follow caret*)
   on the rule, and the caret in it selects the rule.
+  Right-click a decision in the DRD, or a rule or column in the table, for its **history**: the commits that changed
+  it, compared like the view compares – a decision counts as changed by any change of its table.
 
   ![The merged decision table of "Approve loan" next to the DRD: the hit policy changed, a column and a rule added, a rule removed and one moved, a cell edited](docs/images/dmn.png)
 - **Diagram ↔ XML** – double-click an element to open the XML editor on it; **Follow caret** (off by default)

@@ -29,8 +29,10 @@ function DrdViewer(options) {
  * @param {(id: string) => boolean} options.isDecision whether an id is a DRG element the view knows
  * @param {(id: string) => void} options.onClick a DRG element was clicked
  * @param {(id: string) => void} options.onDblClick a DRG element of the working copy was double-clicked
+ * @param {(id: string, side: string, event: MouseEvent) => void} [options.onContextMenu] a DRG element was
+ *   right-clicked; `side` is the side drawn - `left` the working copy, `right` the revision
  */
-export function createDrdPane({ panes, zoom, repaint, isDecision, onClick, onDblClick }) {
+export function createDrdPane({ panes, zoom, repaint, isDecision, onClick, onDblClick, onContextMenu = () => {} }) {
   let pane = null;
 
   /**
@@ -74,6 +76,18 @@ export function createDrdPane({ panes, zoom, repaint, isDecision, onClick, onDbl
 
       if (id) {
         onClick(id);
+      }
+    });
+
+    eventBus.on('element.contextmenu', (event) => {
+      const id = drgIdOf(event.element);
+
+      if (event.originalEvent) {
+        event.originalEvent.preventDefault();
+      }
+
+      if (id && event.originalEvent) {
+        onContextMenu(id, pane.drawsNew ? 'left' : 'right', event.originalEvent);
       }
     });
 
