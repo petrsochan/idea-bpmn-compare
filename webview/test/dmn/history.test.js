@@ -53,6 +53,13 @@ test('a removed column', async () => {
   assert.deepEqual((await change('In_Score')).kinds, [ 'removed' ]);
 });
 
+test('a decision moved in the DRD is moved', async () => {
+  const moved = REVISION.replace('<dc:Bounds height="80" width="180" x="100" y="400" />',
+    '<dc:Bounds height="80" width="180" x="160" y="400" />');
+
+  assert.deepEqual((await change('Decision_Score', REVISION, moved)).kinds, [ 'layout' ]);
+});
+
 test('an element the commit did not touch has no entry', async () => {
   assert.equal(await change('Decision_Score'), null);
   assert.equal(await change('S1'), null);

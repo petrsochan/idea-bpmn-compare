@@ -1,5 +1,5 @@
 import { KINDS } from './changes.js';
-import { KIND_LABEL, describeAttrs, displayName, formatValue, typeName } from './format.js';
+import { KIND_LABEL, decisionKindWord, describeAttrs, displayName, formatValue, typeName } from './format.js';
 import { STATE_LABEL, isOpen } from './merge-changes.js';
 
 const KIND_TITLE = { added: 'Added', removed: 'Removed', changed: 'Changed', layout: 'Moved' };
@@ -114,7 +114,7 @@ export function dmnToMarkdown(changes, labels) {
     const name = oneLine(change.name.new ?? change.name.old);
     const title = name ? name + ' (`' + change.id + '`)' : '`' + change.id + '`';
 
-    lines.push('### ' + title + ' – ' + change.kind, '');
+    lines.push('### ' + title + ' – ' + decisionKindWord(change), '');
 
     if (change.kind === 'changed') {
       lines.push(...decisionLines(change));

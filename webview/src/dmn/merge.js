@@ -1,5 +1,5 @@
 import { isOpen } from '../merge-changes.js';
-import { compareDmn, dmnSteps } from './compare.js';
+import { compareDmn, dmnSteps, stepKinds } from './compare.js';
 
 /*
  * A three-way merge of a DMN file in terms of its steps - decisions, columns and rules: what ours and theirs each
@@ -19,17 +19,11 @@ export { isOpen };
  */
 export function stepsById(oldDefs, newDefs) {
   const changes = compareDmn(oldDefs, newDefs);
-  const rules = new Map();
-
-  for (const change of changes) {
-    for (const rule of change.table?.rules || []) {
-      rules.set(rule.id, rule);
-    }
-  }
+  const byId = new Map(changes.map((change) => [ change.id, change ]));
 
   return new Map(dmnSteps(changes).map((step) => [ step.id, {
     ...step,
-    kinds: step.target === 'rule' ? rules.get(step.id).kinds : new Set([ step.kind ])
+    kinds: stepKinds(step, byId.get(step.decisionId))
   } ]));
 }
 

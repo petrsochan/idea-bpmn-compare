@@ -61,7 +61,8 @@ Visual comparison of BPMN diagrams with any Git revision, powered by [bpmn.io](h
   navigation, with added, removed and changed decisions marked; pick a decision to see its decision table as one
   merged table of both revisions: a changed cell shows `old → new`, added, removed and moved rules are marked
   (`from 4`, `was 3`), added and removed columns are tinted, and a changed hit policy is shown in the header
-  (`UNIQUE → FIRST`). *Only changed rules* hides the rest. F7 / Shift+F7 step through decisions, columns and
+  (`UNIQUE → FIRST`). A decision whose shape moved in the DRD by more than 5 px is marked as moved.
+  *Only changed rules* hides the rest. F7 / Shift+F7 step through decisions, columns and
   rules, the change list is grouped by decision, and *Export* copies it as Markdown. Literal expressions are
   compared as text. DMN 1.1 and 1.2 files are migrated to 1.3; other versions are reported as unsupported.
   In the merge window of a `.dmn` file, and in the DMN Diff tab while the file is in conflict, a switch above the

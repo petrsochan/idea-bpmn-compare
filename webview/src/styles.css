@@ -475,6 +475,7 @@ body[data-mode="dmn"] #pane-right { display: none; }
 #dmn-table .dmn-kind.added { color: var(--added); }
 #dmn-table .dmn-kind.removed { color: var(--removed); }
 #dmn-table .dmn-kind.changed { color: var(--changed); }
+#dmn-table .dmn-kind.layout { color: var(--layout); }
 #dmn-table .dmn-only-changed { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; cursor: pointer; }
 
 #dmn-table .dmn-content { flex: 1 1 auto; min-height: 0; overflow: auto; }

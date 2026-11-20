@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parseDmn } from '../../src/dmn/load.js';
-import { compareDmn, dmnSteps, indexIds } from '../../src/dmn/compare.js';
+import { compareDmn, dmnSteps, indexIds, stepKinds } from '../../src/dmn/compare.js';
 
 const fixture = (name) => readFileSync(new URL(`../../e2e/fixtures/${name}`, import.meta.url), 'utf8');
 const REVISION = fixture('dmn-revision.dmn');
@@ -79,13 +79,39 @@ test('a missing new side makes everything removed', async () => {
   assert.deepEqual(byId(changes).Decision_Approve.requirements.removed, ['Decision_Limit', 'Decision_Risk']);
 });
 
-test('layout-only changes are not changes', async () => {
-  const moved = REVISION.replace(/<dc:Bounds ([^>]*)\/>/g, (_, attrs) => `<dc:Bounds ${attrs.replace(/(x|y)="(\d+)"/g, (__, k, v) => `${k}="${Number(v) + 50}"`)}/>`)
-    .replace(/<di:waypoint x="(\d+)" y="(\d+)"/g, (_, x, y) => `<di:waypoint x="${Number(x) + 50}" y="${Number(y) + 50}"`);
+/** The revision with every shape and waypoint shifted by `by` px; only the shape of `only` when given. */
+function shifted(xml, by, only) {
+  return xml.replace(/<dmndi:DMNShape id="[^"]*" dmnElementRef="([^"]*)">\s*<dc:Bounds ([^>]*)\/>/g, (all, ref, attrs) =>
+    (only && ref !== only ? all : all.replace(attrs, attrs.replace(/(x|y)="(\d+)"/g, (__, k, v) => `${k}="${Number(v) + by}"`))))
+    .replace(/<di:waypoint x="(\d+)" y="(\d+)"/g, (_, x, y) => `<di:waypoint x="${Number(x) + by}" y="${Number(y) + by}"`);
+}
+
+test('shapes shifted by up to the tolerance are no change', async () => {
+  const moved = shifted(REVISION, 5);
   assert.notEqual(moved, REVISION);
   const changes = compareDmn(await defs(REVISION), await defs(moved));
   assert.equal(changes.length, 6);
-  assert.ok(changes.every((c) => c.kind === 'unchanged'));
+  assert.ok(changes.every((c) => c.kind === 'unchanged' && !c.moved));
+});
+
+test('a shape moved further is a layout change of its element, and a step of its own', async () => {
+  const changes = compareDmn(await defs(REVISION), await defs(shifted(REVISION, 50, 'Decision_Score')));
+  const score = byId(changes).Decision_Score;
+  assert.equal(score.kind, 'layout');
+  assert.equal(score.moved, true);
+  assert.ok(changes.filter((c) => c.id !== 'Decision_Score').every((c) => c.kind === 'unchanged'));
+  assert.deepEqual(dmnSteps(changes), [
+    { decisionId: 'Decision_Score', target: 'decision', id: 'Decision_Score', kind: 'layout' }
+  ]);
+});
+
+test('a changed decision that also moved is changed and moved', async () => {
+  const changes = compareDmn(await defs(REVISION), await defs(shifted(CURRENT, 50, 'Decision_Approve')));
+  const approve = byId(changes).Decision_Approve;
+  assert.equal(approve.kind, 'changed');
+  assert.equal(approve.moved, true);
+  const step = dmnSteps(changes).find((s) => s.id === 'Decision_Approve');
+  assert.deepEqual([...stepKinds(step, approve)], ['changed', 'layout']);
 });
 
 test('steps run decision by decision, columns before rules', async () => {

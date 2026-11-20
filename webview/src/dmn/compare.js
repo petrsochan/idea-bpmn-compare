@@ -1,8 +1,10 @@
 /*
  * Comparison of two DMN files: one DecisionChange per DRG element, in the order the user steps through
  * them, and the flat list of steps derived from that. Elements, columns and rules are matched by id.
- * Layout (DRD bounds, waypoints) is only used to order the elements and is never a change.
+ * Layout: a DRG element whose shape in the DRD moved or was resized by more than the tolerance of the BPMN view
+ * is `moved`; the waypoints of the requirement edges are not compared.
  */
+import { LAYOUT_TOLERANCE } from '../layout.js';
 import { diffTable, normalizeText } from './table-diff.js';
 
 const LOGIC_NOTE = 'Decision logic changed (not a table) – see the XML.';
@@ -31,18 +33,27 @@ function refId(ref) {
   return typeof ref === 'string' ? ref : ref?.id;
 }
 
-/** Shape position by element id, taken from the first DRD that shows the element. */
+/** Shape bounds by element id, taken from the first DRD that shows the element. */
 function shapePositions(defs) {
   const positions = new Map();
   for (const diagram of defs?.dmnDI?.diagrams || []) {
     for (const element of diagram.diagramElements || []) {
       const id = refId(element.dmnElementRef);
       if (id && element.bounds && !positions.has(id)) {
-        positions.set(id, { x: element.bounds.x ?? 0, y: element.bounds.y ?? 0 });
+        const { x = 0, y = 0, width = 0, height = 0 } = element.bounds;
+        positions.set(id, { x, y, width, height });
       }
     }
   }
   return positions;
+}
+
+/** The shape moved or was resized by more than the tolerance; false when either side has no shape. */
+function shapeMoved(oldBounds, newBounds) {
+  if (!oldBounds || !newBounds) {
+    return false;
+  }
+  return ['x', 'y', 'width', 'height'].some((key) => Math.abs(oldBounds[key] - newBounds[key]) > LAYOUT_TOLERANCE);
 }
 
 /** The ids of everything an element requires, without the '#'. */
@@ -109,7 +120,7 @@ function tableChanged(table) {
     || table.rules.some((rule) => rule.kinds.size > 0);
 }
 
-function compareElement(id, oldElement, newElement) {
+function compareElement(id, oldElement, newElement, moved) {
   const element = newElement ?? oldElement;
   const oldRequirements = oldElement ? requirementIds(oldElement) : new Set();
   const newRequirements = newElement ? requirementIds(newElement) : new Set();
@@ -134,10 +145,13 @@ function compareElement(id, oldElement, newElement) {
   } else {
     const changed = name.changed || requirements.added.length > 0 || requirements.removed.length > 0
       || (table && tableChanged(table)) || literal?.changed || logicNote;
-    kind = changed ? 'changed' : 'unchanged';
+    kind = changed ? 'changed' : moved ? 'layout' : 'unchanged';
   }
 
-  return { id, elementType: ELEMENT_TYPES[element.$type], kind, name, requirements, table, literal, logicNote };
+  return {
+    id, elementType: ELEMENT_TYPES[element.$type], kind, moved: !!moved && !!oldElement && !!newElement,
+    name, requirements, table, literal, logicNote
+  };
 }
 
 /**
@@ -154,6 +168,7 @@ export function compareDmn(oldDefs, newDefs) {
   const newList = drgElements(newDefs);
   const newElements = new Map(newList.map((element) => [element.id, element]));
   const positions = shapePositions(newDefs);
+  const oldPositions = shapePositions(oldDefs);
 
   const placed = newList
     .filter((element) => positions.has(element.id))
@@ -169,7 +184,25 @@ export function compareDmn(oldDefs, newDefs) {
     ...placed.map((element) => element.id),
     ...unplaced.map((element) => element.id),
     ...removed
-  ].map((id) => compareElement(id, oldElements.get(id), newElements.get(id)));
+  ].map((id) => compareElement(id, oldElements.get(id), newElements.get(id),
+    shapeMoved(oldPositions.get(id), positions.get(id))));
+}
+
+/**
+ * The kinds a step shows as: a rule's own kinds (it may be changed and moved), a decision changed and moved both,
+ * anything else its one kind.
+ *
+ * @param {object} step of {@link dmnSteps}
+ * @param {object} change the DecisionChange of the step's decision
+ */
+export function stepKinds(step, change) {
+  if (step.target === 'rule') {
+    return change.table.rules.find((rule) => rule.id === step.id).kinds;
+  }
+  if (step.target === 'decision' && change.moved && step.kind === 'changed') {
+    return new Set(['changed', 'layout']);
+  }
+  return new Set([step.kind]);
 }
 
 function topKind(kinds) {
@@ -178,7 +211,8 @@ function topKind(kinds) {
 
 /**
  * The flat list of things to step through: per decision first the decision itself (when it is added or
- * removed or something outside the columns and rules changed), then its changed columns, then its changed rules.
+ * removed, something outside the columns and rules changed, or its shape moved - then `layout` when nothing else
+ * changed), then its changed columns, then its changed rules.
  *
  * @param {object[]} changes DecisionChange[] in step order
  * @returns {{decisionId: string, target: 'decision' | 'column' | 'rule', id: string, kind: string}[]}
@@ -193,12 +227,12 @@ export function dmnSteps(changes) {
       || (table && (table.hitPolicy.changed || table.aggregation.changed))
       || change.requirements.added.length > 0 || change.requirements.removed.length > 0
       || change.literal?.changed || change.logicNote;
-    if (decisionChanged) {
+    if (decisionChanged || change.moved) {
       steps.push({
         decisionId: change.id,
         target: 'decision',
         id: change.id,
-        kind: addedOrRemoved ? change.kind : 'changed'
+        kind: addedOrRemoved ? change.kind : decisionChanged ? 'changed' : 'layout'
       });
     }
     for (const column of table?.columns || []) {

@@ -6,6 +6,13 @@
 /** How each change kind is called in the chips, the change list and the element history. */
 export const KIND_LABEL = { added: 'Added', removed: 'Removed', changed: 'Changed', layout: 'Moved' };
 
+/** How a DMN DecisionChange reads in a sentence: `added`, `changed`, `moved`, `changed and moved`. */
+export function decisionKindWord(change) {
+  const word = (KIND_LABEL[change.kind] || change.kind).toLowerCase();
+
+  return change.kind === 'changed' && change.moved ? word + ' and moved' : word;
+}
+
 export function displayName(change) {
   const model = change.model || {};
 

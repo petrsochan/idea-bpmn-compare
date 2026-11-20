@@ -421,4 +421,17 @@ test.describe('DMN', () => {
     await page.locator('#export').click();
     await expect(page.locator('#export-menu li[data-command="saveSvg"]')).toHaveText('Save left diagram as SVG…', { useInnerText: true });
   });
+
+  test('a decision moved in the DRD is marked as moved and stepped to', async ({ page }) => {
+    const moved = DMN_REVISION.replace('<dc:Bounds height="80" width="180" x="100" y="400" />',
+      '<dc:Bounds height="80" width="180" x="160" y="400" />');
+
+    await openDmn(page, { left: { xml: moved, label: 'working copy' } });
+
+    await expect(page.locator('#pane-drd .djs-element[data-element-id="Decision_Score"]')).toHaveClass(/diff-layout/);
+    expect(await changeListIds(page)).toEqual([ 'Decision_Score' ]);
+    await expect(page.locator('#change-list li[data-change-id="Decision_Score"] .kind')).toHaveText('Moved');
+    await expect(page.locator('#dmn-table .dmn-kind')).toHaveText('moved');
+    await expect(page.locator('.chip.layout b')).toHaveText('1');
+  });
 });

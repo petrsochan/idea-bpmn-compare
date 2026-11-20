@@ -6,7 +6,7 @@ import { sendToHost } from '../host.js';
 import { STATE_LABEL, isOpen } from '../merge-changes.js';
 import { canvasOf, elementOf } from '../panes.js';
 import { setBarButtonState, setTip } from '../tooltips.js';
-import { compareDmn, dmnSteps, indexIds } from './compare.js';
+import { compareDmn, dmnSteps, indexIds, stepKinds } from './compare.js';
 import { createDrdPane } from './drd-pane.js';
 import { parseDmn } from './load.js';
 import { bothCounts, mergeEntries, resultStates } from './merge.js';
@@ -314,15 +314,9 @@ export function createDmnView({
       + (unreadable.length ? ': ' + unreadable.map(([ , label ]) => label).join(' and ') + ' cannot be read.' : '.');
   }
 
-  /** The kinds a step shows as: a rule's own kinds, otherwise its one kind. */
+  /** The kinds a step shows as, see stepKinds. */
   function kindsOf(step) {
-    if (step.target === 'rule') {
-      const rule = byId.get(step.decisionId).table.rules.find((r) => r.id === step.id);
-
-      return rule.kinds;
-    }
-
-    return new Set([ step.kind ]);
+    return stepKinds(step, byId.get(step.decisionId));
   }
 
   function isVisible(kinds) {

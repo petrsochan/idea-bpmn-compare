@@ -86,7 +86,9 @@ function decisionEntry(change, own) {
 
   details.push(...countsOf(own, 'rule', 'rule', 'rules'), ...countsOf(own, 'column', 'column', 'columns'));
 
-  return historyEntry([ 'changed' ], details);
+  const changed = change.kind === 'changed';
+
+  return historyEntry([ ...(changed ? [ 'changed' ] : []), ...(change.moved ? [ 'layout' ] : []) ], details);
 }
 
 /** E.g. `2 rules changed`, `1 rule added`: the steps of one target by kind, in the order of the kinds. */

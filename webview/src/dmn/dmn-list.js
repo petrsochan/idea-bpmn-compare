@@ -1,5 +1,5 @@
 import { KINDS } from '../changes.js';
-import { KIND_LABEL } from '../format.js';
+import { KIND_LABEL, decisionKindWord } from '../format.js';
 import { setTip } from '../tooltips.js';
 import { decisionName } from './table-view.js';
 
@@ -35,7 +35,7 @@ export function summaryOf(change, own) {
     }
   }
 
-  return parts.length ? parts.join(', ') : change.kind;
+  return parts.length ? parts.join(', ') : decisionKindWord(change);
 }
 
 /**

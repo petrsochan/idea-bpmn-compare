@@ -1,3 +1,5 @@
+import { decisionKindWord } from '../format.js';
+
 /*
  * The merged view of one decision: the header line (name, hit policy, requirement changes) and below it the
  * merged table of both versions, or the literal expression old → new. Built from a DecisionChange of
@@ -80,7 +82,7 @@ export function renderHeader(container, change) {
   container.append(el('span', 'dmn-type', ELEMENT_TYPE_LABEL[change.elementType] || change.elementType));
 
   if (change.kind !== 'unchanged') {
-    container.append(el('span', 'dmn-kind ' + change.kind, change.kind));
+    container.append(el('span', 'dmn-kind ' + change.kind, decisionKindWord(change)));
   }
 
   const { table } = change;
