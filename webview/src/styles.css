@@ -88,6 +88,8 @@ button.chip:hover { border-color: var(--accent); }
 .chip b { font-weight: 600; font-variant-numeric: tabular-nums; }
 
 #summary-note { color: var(--muted); margin-left: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#take-all { flex: none; padding: 1px 8px; }
+#take-all[hidden] { display: none; }
 
 .bar-button {
   font: inherit;
@@ -281,6 +283,7 @@ body[data-merge-result="false"] .dmn-merge-switch [data-dmn-view="theirs"] { bor
 #change-list .side.both { color: var(--fg); font-weight: 600; }
 #change-list .state { color: var(--muted); white-space: nowrap; }
 #change-list .state.open { color: var(--conflict); font-weight: 600; }
+#change-list .kind.not-taken { font-weight: 600; }
 #change-list .type { color: var(--muted); text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #change-list .attrs { grid-column: 2 / 4; color: var(--muted); font-family: ui-monospace, Consolas, monospace; font-size: 11px; white-space: pre-wrap; word-break: break-word; }
 

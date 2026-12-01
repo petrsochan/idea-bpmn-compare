@@ -20,6 +20,7 @@ import { decorateMerge, detailsOf } from './merge-decorations.js';
 import { createMergeView } from './merge-view.js';
 import { createFullRepaint } from './repaint.js';
 import { createSync } from './sync.js';
+import { setTakeAllAvailable } from './take-all.js';
 import { hideTip, installTooltips } from './tooltips.js';
 import { createZoom } from './zoom.js';
 
@@ -271,17 +272,22 @@ async function pump() {
 
 function setDiagrams(payload) {
   enqueue('diagrams', () => {
+    setTakeAllAvailable(false);
     mergeView.setMode('diff');
     return render(payload);
   });
 }
 
 function setMerge(payload) {
-  enqueue('merge', () => sync.quietly(() => mergeView.setMerge(payload)));
+  enqueue('merge', () => {
+    setTakeAllAvailable(payload.canTakeAll);
+    return sync.quietly(() => mergeView.setMerge(payload));
+  });
 }
 
 function setDmn(payload) {
   enqueue('dmn', () => {
+    setTakeAllAvailable(false);
     mergeView.setMode('dmn');
     return dmnView.setDmn(payload);
   });
@@ -289,6 +295,7 @@ function setDmn(payload) {
 
 function setDmnMerge(payload) {
   enqueue('dmn-merge', () => {
+    setTakeAllAvailable(payload.canTakeAll);
     mergeView.setMode('dmn');
     return dmnView.setDmnMerge(payload);
   });

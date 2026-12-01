@@ -21,6 +21,7 @@ import java.awt.datatransfer.StringSelection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
 /**
@@ -43,6 +44,7 @@ final class BpmnMergePanel extends JPanel implements Disposable {
     private final DiagramKind kind;
     private final BpmnWebView webView = new BpmnWebView(this, this::pushAll, this::handleHostRequest);
     private final Consumer<String> revealInResult;
+    private final TakeAll takeAll;
     private final Alarm resultAlarm = new Alarm(Alarm.ThreadToUse.SWING_THREAD, this);
     private final Alarm caretAlarm = new Alarm(Alarm.ThreadToUse.SWING_THREAD, this);
     /** The element the result column's caret was last in, so moving within it selects nothing new. */
@@ -58,15 +60,17 @@ final class BpmnMergePanel extends JPanel implements Disposable {
      * @param result    the merge window's result document
      * @param kind      BPMN or DMN: which view the page shows
      * @param revealInResult puts the result column's caret on the element with the given id
+     * @param takeAll        applies the changes of one side the result has not taken, in the text merge
      */
     BpmnMergePanel(List<String> sideTexts, List<String> titles, Document result, DiagramKind kind,
-                   Consumer<String> revealInResult) {
+                   Consumer<String> revealInResult, TakeAll takeAll) {
         super(new BorderLayout());
         this.sideTexts = sideTexts;
         this.titles = titles;
         this.result = result;
         this.kind = kind;
         this.revealInResult = revealInResult;
+        this.takeAll = takeAll;
         Disposer.register(this, webView);
         add(createToolbar(), BorderLayout.NORTH);
     }
@@ -127,6 +131,7 @@ final class BpmnMergePanel extends JPanel implements Disposable {
                 String markdown = String.valueOf(message.get("payload"));
                 webView.onEdt(() -> CopyPasteManager.getInstance().setContents(new StringSelection(markdown)));
             }
+            case "takeAllNotTaken" -> webView.onEdt(takeAll.run());
             default -> {
                 // the merge view has no element menu, SVG/PNG export or XML navigation
             }
@@ -165,6 +170,7 @@ final class BpmnMergePanel extends JPanel implements Disposable {
         merge.put("base", side(1, "Base"));
         merge.put("theirs", side(2, "Theirs"));
         merge.put("result", DiagramSide.xml(result.getText(), RESULT_LABEL).toJson());
+        merge.put("canTakeAll", takeAll.available().getAsBoolean());
         webView.call(kind.mergeCall(), merge);
     }
 
@@ -194,5 +200,15 @@ final class BpmnMergePanel extends JPanel implements Disposable {
 
     @Override
     public void dispose() {
+    }
+
+    /**
+     * The text merge's Apply All Non-Conflicting Changes, for the button beside the count of the changes not
+     * taken.
+     *
+     * @param available whether the text merge has that action
+     * @param run       runs it; on the EDT
+     */
+    record TakeAll(BooleanSupplier available, Runnable run) {
     }
 }

@@ -2,6 +2,7 @@ import { KINDS } from './changes.js';
 import { visibleKind } from './decorations.js';
 import { KIND_LABEL, describeAttrs, displayName, typeName } from './format.js';
 import { STATE_LABEL, isNotTaken, isOpen, notTakenCount, notTakenNote, oneSidedStateLabel } from './merge-changes.js';
+import { showTakeAll } from './take-all.js';
 import { setTip } from './tooltips.js';
 
 /**
@@ -109,8 +110,11 @@ export function createChangeList({ onPick, onToggle }) {
     }
 
     document.querySelector('.chip.conflict b').textContent = open + ' / ' + both + ' open';
-    document.getElementById('summary-note').textContent = [ note, notTakenNote(notTakenCount(entries, states)) ]
+    const notTaken = notTakenCount(entries, states);
+
+    document.getElementById('summary-note').textContent = [ note, notTakenNote(notTaken) ]
       .filter(Boolean).join(' · ') || (entries.length ? '' : 'No differences');
+    showTakeAll(notTaken);
   }
 
   /**

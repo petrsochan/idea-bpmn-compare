@@ -3,8 +3,11 @@ import { addBadge, clearDecorations } from '../decorations.js';
 import { dmnToMarkdown, oneLine } from '../export.js';
 import { KIND_LABEL } from '../format.js';
 import { sendToHost } from '../host.js';
-import { STATE_LABEL, isOpen, notTakenCount, notTakenNote } from '../merge-changes.js';
+import {
+  STATE_LABEL, isNotTaken, isOpen, notTakenCount, notTakenNote, oneSidedStateLabel
+} from '../merge-changes.js';
 import { canvasOf, elementOf } from '../panes.js';
+import { showTakeAll } from '../take-all.js';
 import { setBarButtonState, setTip } from '../tooltips.js';
 import { compareDmn, dmnSteps, indexIds, stepKinds } from './compare.js';
 import { createDrdPane } from './drd-pane.js';
@@ -259,12 +262,21 @@ export function createDmnView({
     return entry.conflict && isOpen(entry, merge.states) ? 'merge-conflict' : 'merge-both';
   }
 
-  /** The kind column of a step's row in a merge: a both-sided step shows that, and where the result stands. */
+  /**
+   * The kind column of a step's row in a merge: a both-sided step shows that, and where the result stands; a
+   * one-sided step its kinds and whether the result took it.
+   */
   function mergeTag(step) {
     const entry = entryOf(step.id);
 
-    if (!entry || entry.side !== 'both') {
+    if (!entry) {
       return null;
+    }
+
+    if (entry.side !== 'both') {
+      const state = merge.withResult ? oneSidedStateLabel(entry, merge.states) : '';
+
+      return state ? { state, notTaken: isNotTaken(entry, merge.states) } : null;
     }
 
     const text = (entry.conflict ? 'Conflict' : 'Both changed')
@@ -365,11 +377,14 @@ export function createDmnView({
       const whose = merge.view === 'result' ? 'the result' : merge.view;
 
       document.querySelector('.chip.conflict b').textContent = open + ' / ' + both + ' open';
+      const notTaken = notTakenCount(merge.entries.values(), merge.states);
+
       note.textContent = [ merge.resultNotice || (!merge.sides.base.defs
         ? 'The base is not available – the changes cannot be classified.'
         : unavailable ? 'Comparison not available'
           : steps.length ? 'Changes of ' + whose + ' against the base' : 'No changes of ' + whose + ' against the base'),
-      notTakenNote(notTakenCount(merge.entries.values(), merge.states)) ].filter(Boolean).join(' · ');
+      notTakenNote(notTaken) ].filter(Boolean).join(' · ');
+      showTakeAll(notTaken);
       return;
     }
 
@@ -600,8 +615,31 @@ export function createDmnView({
     return merge ? text + mergeMarkdown() : text;
   }
 
-  /** The elements both sides changed, for the Markdown of a merge. */
+  /** The elements both sides changed and the one-sided changes the result has not taken, for the Markdown of a merge. */
   function mergeMarkdown() {
+    return bothMarkdown() + notTakenMarkdown();
+  }
+
+  /** The one-sided changes the result has not taken: what is left to do besides the conflicts. */
+  function notTakenMarkdown() {
+    const notTaken = [ ...merge.entries.values() ].filter((entry) => isNotTaken(entry, merge.states));
+
+    if (!notTaken.length) {
+      return '';
+    }
+
+    const lines = [ '', '', '### Not taken by the result (' + notTaken.length + ')', '' ];
+
+    for (const entry of notTaken) {
+      const where = entry.decisionId === entry.id ? '' : ' in `' + entry.decisionId + '`';
+
+      lines.push('- `' + oneLine(entry.id) + '`' + where + ' – ' + entry.side);
+    }
+
+    return lines.join('\n');
+  }
+
+  function bothMarkdown() {
     const both = [ ...merge.entries.values() ].filter((entry) => entry.side === 'both' && filter.kinds.has('conflict'));
 
     if (!both.length) {

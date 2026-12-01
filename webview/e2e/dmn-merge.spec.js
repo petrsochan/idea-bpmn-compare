@@ -78,6 +78,22 @@ test.describe('DMN merge', () => {
     await expect(row(page, 'R2')).toHaveClass(/merge-both/);
   });
 
+  test('the change list says whether the result took a one-sided change', async ({ page }) => {
+    await openView(page);
+    await showDmnMerge(page);
+    await setResult(page, DMN_CURRENT);
+
+    // the result is ours: theirs' own R1 and S1 are not in it
+    await view(page, 'theirs').click();
+    await expect(kindOf(page, 'R1')).toHaveText('Changed · not taken');
+    await expect(kindOf(page, 'R1')).toHaveClass(/not-taken/);
+    await expect(kindOf(page, 'S1')).toHaveText('Changed · not taken');
+
+    await view(page, 'ours').click();
+    await expect(kindOf(page, 'R4')).toHaveText(/ · taken$/);
+    await expect(kindOf(page, 'R4')).not.toHaveClass(/not-taken/);
+  });
+
   test('a result that does not parse keeps the last valid one and says so', async ({ page }) => {
     await openView(page);
     await showDmnMerge(page);
@@ -86,6 +102,19 @@ test.describe('DMN merge', () => {
 
     await expect(page.locator('#summary-note')).toHaveText(/not valid DMN right now/);
     await expect(page.locator('.chip.conflict b')).toHaveText('3 / 3 open');
+  });
+
+  test('Take all asks the text merge to apply what the result has not taken', async ({ page }) => {
+    await openView(page);
+    await showDmnMerge(page, { canTakeAll: true });
+
+    await page.locator('#take-all').click();
+
+    expect(await sentToHost(page, 'takeAllNotTaken')).toHaveLength(1);
+
+    // a plain DMN diff has nothing to take
+    await showDmn(page);
+    await expect(page.locator('#take-all')).toBeHidden();
   });
 
   test('a conflict without a result offers ours and theirs only', async ({ page }) => {
@@ -137,6 +166,10 @@ test.describe('DMN merge', () => {
     expect(message.payload).toContain('### Changed by both sides');
     expect(message.payload).toContain('- `R2` in `Decision_Approve` – conflict, open');
     expect(message.payload).toContain('- `Decision_Limit` – same change, open');
+    // the result is the base: none of the one-sided changes is in it
+    expect(message.payload).toMatch(/### Not taken by the result \(\d+\)/);
+    expect(message.payload).toContain('- `R1` in `Decision_Approve` – theirs');
+    expect(message.payload).toContain('- `S1` in `Decision_Score` – theirs');
   });
 
   test('a plain DMN diff and a BPMN diff afterwards leave the merge', async ({ page }) => {

@@ -48,7 +48,8 @@ export function summaryOf(change, own) {
  * @param {Map<string, object>} options.byId DecisionChange by id
  * @param {Set<string>} options.visibleKinds the kinds the filter shows, for the colour of a step's kind
  * @param {(id: string) => void} options.onSelect a row was clicked: the decision's or the step's id
- * @param {(step) => ({ className: string, text: string } | null)} [options.tagOf] in a merge, what the kind column
+ * @param {(step) => ({ className?: string, text?: string, state?: string, notTaken?: boolean } | null)} [options.tagOf]
+ *   in a merge, what the kind column
  *   says instead of the kind - a conflict, a change of both sides
  */
 export function renderDmnList(list, { shown, empty, byId, visibleKinds, onSelect, tagOf = () => null }) {
@@ -99,13 +100,19 @@ function stepRow(step, change, visibleKinds, onSelect, tag) {
   const kind = document.createElement('span');
   const kinds = KINDS.filter((k) => step.kinds.has(k)).map((k) => KIND_LABEL[k]).join(' + ');
 
-  if (tag) {
+  if (tag && tag.text) {
     kind.className = 'kind ' + tag.className;
     kind.textContent = tag.text;
     setTip(kind, kinds);
   } else {
     kind.className = 'kind ' + KINDS.find((k) => step.kinds.has(k) && visibleKinds.has(k));
     kind.textContent = kinds;
+  }
+
+  // a change of one side: its kinds, then where the result stands
+  if (tag && tag.state) {
+    kind.textContent += ' · ' + tag.state;
+    kind.classList.toggle('not-taken', !!tag.notTaken);
   }
 
   const { name, type, details } = describeStep(step, change);

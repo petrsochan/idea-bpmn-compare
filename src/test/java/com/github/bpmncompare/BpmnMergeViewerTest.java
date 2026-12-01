@@ -5,6 +5,7 @@ import com.intellij.diff.merge.MergeTool;
 import com.intellij.openapi.actionSystem.AnAction;
 import com.intellij.openapi.actionSystem.AnActionEvent;
 import com.intellij.openapi.actionSystem.ToggleAction;
+import com.intellij.openapi.diff.DiffBundle;
 import com.intellij.openapi.editor.Document;
 import com.intellij.openapi.editor.Editor;
 import com.intellij.openapi.editor.EditorFactory;
@@ -104,6 +105,37 @@ class BpmnMergeViewerTest {
         } finally {
             Disposer.dispose(dmn);
         }
+    }
+
+    @Test
+    void takingAllNotTakenRunsTheTextMergesApplyAllNonConflicting() {
+        text.withApplyNonConflicting();
+        viewer.init();
+
+        assertTrue(viewer.canTakeAllNonConflicting());
+        viewer.takeAllNonConflicting();
+
+        assertEquals(1, text.applyAll.performed);
+        assertEquals(0, text.applyLeft.performed);
+    }
+
+    @Test
+    void nothingIsAppliedWhenTheTextMergeHasNothingToApply() {
+        text.withApplyNonConflicting();
+        text.applyAll.enabled = false;
+        viewer.init();
+
+        viewer.takeAllNonConflicting();
+
+        assertEquals(0, text.applyAll.performed);
+    }
+
+    @Test
+    void withoutTheTextMergesActionThereIsNothingToTake() {
+        viewer.init();
+
+        assertFalse(viewer.canTakeAllNonConflicting());
+        viewer.takeAllNonConflicting();
     }
 
     @Test
@@ -221,7 +253,15 @@ class BpmnMergeViewerTest {
             public void actionPerformed(ActionEvent e) {
             }
         };
+        final ApplyNonConflictsAction applyLeft = new ApplyNonConflictsAction("action.merge.apply.non.conflicts.left.text");
+        final ApplyNonConflictsAction applyAll = new ApplyNonConflictsAction("action.merge.apply.non.conflicts.all.text");
+        private List<AnAction> toolbar = List.of(ownAction);
         boolean disposed;
+
+        /** The toolbar of the platform's text merge: its own actions, then Left, All and Right. */
+        void withApplyNonConflicting() {
+            toolbar = List.of(ownAction, applyLeft, applyAll);
+        }
 
         @Override
         public @NotNull JComponent getComponent() {
@@ -241,7 +281,7 @@ class BpmnMergeViewerTest {
         @Override
         public @NotNull MergeTool.ToolbarComponents init() {
             MergeTool.ToolbarComponents components = new MergeTool.ToolbarComponents();
-            components.toolbarActions = List.of(ownAction);
+            components.toolbarActions = toolbar;
             components.closeHandler = closeHandler;
             return components;
         }
@@ -249,6 +289,26 @@ class BpmnMergeViewerTest {
         @Override
         public void dispose() {
             disposed = true;
+        }
+    }
+
+    /** Named like the platform's action, with its text: that is how the viewer recognizes it. */
+    private static final class ApplyNonConflictsAction extends AnAction {
+        int performed;
+        boolean enabled = true;
+
+        ApplyNonConflictsAction(String textKey) {
+            super(DiffBundle.message(textKey));
+        }
+
+        @Override
+        public void update(@NotNull AnActionEvent e) {
+            e.getPresentation().setEnabled(enabled);
+        }
+
+        @Override
+        public void actionPerformed(@NotNull AnActionEvent e) {
+            performed++;
         }
     }
 }

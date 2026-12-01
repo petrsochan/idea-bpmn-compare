@@ -309,6 +309,29 @@ test.describe('merge view: highlights and the change list', () => {
     await expect(note).toHaveText('2 one-sided changes not taken');
   });
 
+  test('Take all asks the text merge to apply what the result has not taken', async ({ page }) => {
+    await openMerge(page, { canTakeAll: true });
+    const button = page.locator('#take-all');
+
+    await expect(button).toBeVisible();
+    await button.click();
+
+    expect(await sentToHost(page, 'takeAllNotTaken')).toHaveLength(1);
+  });
+
+  test('Take all is offered only by a host that can apply the changes, and only in a merge', async ({ page }) => {
+    await openMerge(page);
+
+    await expect(page.locator('#summary-note')).toHaveText('11 one-sided changes not taken');
+    await expect(page.locator('#take-all')).toBeHidden();
+
+    await showMerge(page, { canTakeAll: true });
+    await expect(page.locator('#take-all')).toBeVisible();
+
+    await showDiagrams(page);
+    await expect(page.locator('#take-all')).toBeHidden();
+  });
+
   test('the change list says whether the result took a one-sided change', async ({ page }) => {
     await openMerge(page, { result: { xml: CURRENT, label: 'Result' } });
 

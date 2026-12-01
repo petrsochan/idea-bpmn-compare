@@ -5,10 +5,14 @@ import com.intellij.diff.merge.MergeResult;
 import com.intellij.diff.merge.MergeTool;
 import com.intellij.diff.merge.TextMergeRequest;
 import com.intellij.icons.AllIcons;
+import com.intellij.ide.DataManager;
+import com.intellij.openapi.actionSystem.ActionUiKind;
 import com.intellij.openapi.actionSystem.ActionUpdateThread;
 import com.intellij.openapi.actionSystem.AnAction;
 import com.intellij.openapi.actionSystem.AnActionEvent;
 import com.intellij.openapi.actionSystem.ToggleAction;
+import com.intellij.openapi.actionSystem.ex.ActionUtil;
+import com.intellij.openapi.diff.DiffBundle;
 import com.intellij.openapi.editor.Document;
 import com.intellij.openapi.editor.Editor;
 import com.intellij.openapi.editor.EditorFactory;
@@ -34,6 +38,7 @@ final class BpmnMergeViewer implements MergeTool.MergeViewer {
 
     private static final String SPLITTER_KEY = "bpmnCompare.mergeSplitter";
     private static final float DEFAULT_DIAGRAMS_PROPORTION = 0.4f;
+    private static final String ACTION_PLACE = "BpmnMergeDiagrams";
 
     private final MergeTool.MergeViewer text;
     private final DiagramKind kind;
@@ -41,6 +46,8 @@ final class BpmnMergeViewer implements MergeTool.MergeViewer {
     /** The caret is being moved by the diagrams, not by the user. */
     private boolean revealing;
     private final BpmnMergePanel diagrams;
+    /** The text merge's own "Apply All Non-Conflicting Changes", found in its toolbar by {@link #init()}. */
+    private @Nullable AnAction applyAllNonConflicting;
     private final OnePixelSplitter splitter = new OnePixelSplitter(true, SPLITTER_KEY, DEFAULT_DIAGRAMS_PROPORTION);
 
     /** The viewer of a merge request; ours, base and theirs are read once, as they do not change during it. */
@@ -65,7 +72,8 @@ final class BpmnMergeViewer implements MergeTool.MergeViewer {
         this.text = text;
         this.kind = kind;
         this.result = result;
-        this.diagrams = new BpmnMergePanel(sideTexts, titles, result, kind, this::revealInResult);
+        this.diagrams = new BpmnMergePanel(sideTexts, titles, result, kind, this::revealInResult,
+                new BpmnMergePanel.TakeAll(this::canTakeAllNonConflicting, this::takeAllNonConflicting));
         splitter.setSecondComponent(text.getComponent());
 
         // the other direction: the caret in the result column selects its element in the diagrams
@@ -101,6 +109,7 @@ final class BpmnMergeViewer implements MergeTool.MergeViewer {
         if (components.toolbarActions != null) {
             actions.addAll(components.toolbarActions);
         }
+        applyAllNonConflicting = findApplyAllNonConflicting(actions);
         actions.add(new ToggleDiagramsAction());
         components.toolbarActions = actions;
         showDiagrams(BpmnCompareSettings.isMergeDiagramsVisible());
@@ -110,6 +119,44 @@ final class BpmnMergeViewer implements MergeTool.MergeViewer {
     @Override
     public @Nullable Action getResolveAction(@NotNull MergeResult result) {
         return text.getResolveAction(result);
+    }
+
+    /**
+     * The text merge's toolbar has Apply Non-Conflicting Changes for the left side, all and the right side, each
+     * bound to its viewer. The platform names no API for them, so the one for all is told by its class name and
+     * its text; when that ever changes, the diagrams just offer no button.
+     */
+    static @Nullable AnAction findApplyAllNonConflicting(List<AnAction> actions) {
+        String all = DiffBundle.message("action.merge.apply.non.conflicts.all.text");
+        for (AnAction action : actions) {
+            if ("ApplyNonConflictsAction".equals(action.getClass().getSimpleName())
+                    && all.equals(action.getTemplateText())) {
+                return action;
+            }
+        }
+        return null;
+    }
+
+    boolean canTakeAllNonConflicting() {
+        return applyAllNonConflicting != null;
+    }
+
+    /**
+     * Applies every non-conflicting change, as the text merge's own action does - so the text merge counts them
+     * as processed, which the diagrams editing the result themselves could not achieve.
+     */
+    void takeAllNonConflicting() {
+        if (applyAllNonConflicting == null) {
+            return;
+        }
+        AnActionEvent event = AnActionEvent.createEvent(applyAllNonConflicting,
+                DataManager.getInstance().getDataContext(text.getComponent()),
+                applyAllNonConflicting.getTemplatePresentation().clone(), ACTION_PLACE, ActionUiKind.NONE, null);
+        // like a click on the toolbar button: only when the text merge has something to apply
+        ActionUtil.updateAction(applyAllNonConflicting, event);
+        if (event.getPresentation().isEnabled()) {
+            ActionUtil.performAction(applyAllNonConflicting, event);
+        }
     }
 
     /**
