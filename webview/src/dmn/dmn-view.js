@@ -3,7 +3,7 @@ import { addBadge, clearDecorations } from '../decorations.js';
 import { dmnToMarkdown, oneLine } from '../export.js';
 import { KIND_LABEL } from '../format.js';
 import { sendToHost } from '../host.js';
-import { STATE_LABEL, isOpen } from '../merge-changes.js';
+import { STATE_LABEL, isOpen, notTakenCount, notTakenNote } from '../merge-changes.js';
 import { canvasOf, elementOf } from '../panes.js';
 import { setBarButtonState, setTip } from '../tooltips.js';
 import { compareDmn, dmnSteps, indexIds, stepKinds } from './compare.js';
@@ -365,10 +365,11 @@ export function createDmnView({
       const whose = merge.view === 'result' ? 'the result' : merge.view;
 
       document.querySelector('.chip.conflict b').textContent = open + ' / ' + both + ' open';
-      note.textContent = merge.resultNotice || (!merge.sides.base.defs
+      note.textContent = [ merge.resultNotice || (!merge.sides.base.defs
         ? 'The base is not available – the changes cannot be classified.'
         : unavailable ? 'Comparison not available'
-          : steps.length ? 'Changes of ' + whose + ' against the base' : 'No changes of ' + whose + ' against the base');
+          : steps.length ? 'Changes of ' + whose + ' against the base' : 'No changes of ' + whose + ' against the base'),
+      notTakenNote(notTakenCount(merge.entries.values(), merge.states)) ].filter(Boolean).join(' · ');
       return;
     }
 

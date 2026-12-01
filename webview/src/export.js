@@ -1,6 +1,6 @@
 import { KINDS } from './changes.js';
 import { KIND_LABEL, decisionKindWord, describeAttrs, displayName, formatValue, typeName } from './format.js';
-import { STATE_LABEL, isOpen } from './merge-changes.js';
+import { STATE_LABEL, isOpen, notTakenCount, oneSidedStateLabel } from './merge-changes.js';
 
 const KIND_TITLE = { added: 'Added', removed: 'Removed', changed: 'Changed', layout: 'Moved' };
 
@@ -79,11 +79,15 @@ export function mergeToMarkdown(entries, states, labels, details) {
   }
 
   if (oneSided.length) {
-    lines.push('### Changed on one side (' + oneSided.length + ')', '');
+    // with a result, also how many of them it has not taken yet
+    const withResult = oneSided.some((entry) => states.has(entry.id));
+    lines.push('### Changed on one side ('
+      + (withResult ? notTakenCount(oneSided, states) + ' not taken of ' : '') + oneSided.length + ')', '');
 
     for (const entry of oneSided) {
+      const state = oneSidedStateLabel(entry, states);
       lines.push('- **' + typeName(entry) + '** ' + nameAndId(entry) + ' – '
-        + entry.side + ', ' + KIND_LABEL[entry.kind].toLowerCase());
+        + entry.side + ', ' + KIND_LABEL[entry.kind].toLowerCase() + (state ? ', ' + state : ''));
       pushDetails(lines, details(entry));
     }
 

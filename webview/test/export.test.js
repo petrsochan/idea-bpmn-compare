@@ -99,6 +99,13 @@ test('a merge lists the one-sided changes with their side', () => {
   assert.match(markdown, /### Changed on one side \(2\)\n\n- \*\*Task\*\* Ship parcel \(`Task_Ship`\) – theirs, changed\n- \*\*Task\*\* Order from supplier \(`Task_Supplier`\) – ours, added$/);
 });
 
+test('a merge with a result says which one-sided changes it has not taken', () => {
+  const states = new Map([ [ 'Task_Ship', 'base' ], [ 'Task_Supplier', 'ours' ] ]);
+  const markdown = mergeToMarkdown(mergeEntries, states, mergeLabels, details);
+
+  assert.match(markdown, /### Changed on one side \(1 not taken of 2\)\n\n- \*\*Task\*\* Ship parcel \(`Task_Ship`\) – theirs, changed, not taken\n- \*\*Task\*\* Order from supplier \(`Task_Supplier`\) – ours, added, taken$/);
+});
+
 test('a merge without changes says so', () => {
   assert.match(mergeToMarkdown([], new Map(), mergeLabels, details), /No differences\.$/);
 });

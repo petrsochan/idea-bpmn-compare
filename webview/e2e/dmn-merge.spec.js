@@ -35,7 +35,7 @@ test.describe('DMN merge', () => {
     await expect(view(page, 'ours')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.locator('.chip.conflict')).toBeVisible();
     await expect(page.locator('.chip.conflict b')).toHaveText('3 / 3 open');
-    await expect(page.locator('#summary-note')).toHaveText('Changes of ours against the base');
+    await expect(page.locator('#summary-note')).toHaveText('Changes of ours against the base · 11 one-sided changes not taken');
 
     await expect(row(page, 'R2')).toHaveClass(/merge-conflict/);
     await expect(row(page, 'R3')).toHaveClass(/merge-conflict/);
@@ -54,13 +54,13 @@ test.describe('DMN merge', () => {
 
     await view(page, 'theirs').click();
     await expect(view(page, 'theirs')).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.locator('#summary-note')).toHaveText('Changes of theirs against the base');
+    await expect(page.locator('#summary-note')).toHaveText('Changes of theirs against the base · 11 one-sided changes not taken');
     expect(await changeListIds(page)).toEqual([ 'R1', 'R2', 'R3', 'Decision_Limit', 'S1' ]);
     await expect(kindOf(page, 'Decision_Limit')).toHaveText('Both changed · open');
 
     // the result still is the base: no change of its own
     await view(page, 'result').click();
-    await expect(page.locator('#summary-note')).toHaveText('No changes of the result against the base');
+    await expect(page.locator('#summary-note')).toHaveText('No changes of the result against the base · 11 one-sided changes not taken');
   });
 
   test('a result that takes a side resolves the conflict', async ({ page }) => {
@@ -71,6 +71,8 @@ test.describe('DMN merge', () => {
     await setResult(page, DMN_CURRENT.replace('<text>[3000..20000]</text>', '<text>[3000..15000]</text>'));
 
     await expect(page.locator('.chip.conflict b')).toHaveText('0 / 3 open');
+    // the conflicts are done, the changes only theirs made are still not in the result
+    await expect(page.locator('#summary-note')).toHaveText('Changes of ours against the base · 2 one-sided changes not taken');
     await expect(kindOf(page, 'R2')).toHaveText('Conflict · resolved – theirs');
     await expect(kindOf(page, 'R3')).toHaveText('Conflict · resolved – ours');
     await expect(row(page, 'R2')).toHaveClass(/merge-both/);

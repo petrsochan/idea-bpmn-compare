@@ -7,7 +7,9 @@ import { diff } from '../src/differ.js';
 
 import { toChangeList } from '../src/changes.js';
 import { dropMinorLayoutChanges } from '../src/layout.js';
-import { describeMerge, isOpen, orderEntries, resultStates, toMergeEntries } from '../src/merge-changes.js';
+import {
+  describeMerge, isNotTaken, isOpen, notTakenCount, orderEntries, resultStates, toMergeEntries
+} from '../src/merge-changes.js';
 
 /*
  * Fixtures: base = revision.bpmn, ours = current.bpmn, theirs = merge-theirs.bpmn. Against the base,
@@ -212,6 +214,37 @@ test('no result means no states and every both-sided entry open', async () => {
   assert.equal(states.size, 0);
   assert.equal(isOpen(entries.find((e) => e.id === 'Task_Check'), states), true);
   assert.equal(isOpen(entries.find((e) => e.id === 'Task_Ship'), states), false);
+});
+
+test('a one-sided change the result does not have yet is not taken', async () => {
+  const { byId, entries, states } = await merge(BASE, OURS, THEIRS, THEIRS);
+
+  assert.equal(isNotTaken(byId.Task_Supplier, states), true);
+  assert.equal(isNotTaken(byId.Task_Gift, states), false);
+  assert.equal(isNotTaken(byId.Task_Check, states), false, 'both-sided entries are counted as open, not here');
+  assert.equal(notTakenCount(entries, states),
+    entries.filter((e) => e.side === 'ours').length);
+});
+
+test('a one-sided change edited by hand in the result counts as taken', async () => {
+  const { byId, states } = await merge(BASE, OURS, THEIRS, BASE.replace('name="Ship order"', 'name="Ship"'));
+
+  assert.equal(states.get('Task_Ship'), 'other');
+  assert.equal(isNotTaken(byId.Task_Ship, states), false);
+});
+
+test('without a result nothing is not taken', async () => {
+  const { entries, states } = await merge(BASE, OURS, THEIRS);
+
+  assert.equal(notTakenCount(entries, states), 0);
+});
+
+test('order puts the one-sided changes not taken before the taken ones', async () => {
+  const { entries, states } = await merge(BASE, OURS, THEIRS, THEIRS);
+  const ids = orderEntries(entries, states).map((entry) => entry.id);
+
+  assert.ok(ids.indexOf('Task_Supplier') < ids.indexOf('Task_Gift'));
+  assert.ok(ids.indexOf('Task_Supplier') < ids.indexOf('Task_Ship'));
 });
 
 test('order puts open conflicts first', async () => {

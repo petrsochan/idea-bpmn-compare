@@ -297,6 +297,26 @@ test.describe('merge view: highlights and the change list', () => {
     await expect(chip).toHaveText(/Conflicts\s*0 \/ 3 open/);
   });
 
+  test('the summary counts the one-sided changes the result has not taken', async ({ page }) => {
+    await openMerge(page);
+    const note = page.locator('#summary-note');
+
+    // the result is the base: none of the 9 changes of ours and 2 of theirs is in it
+    await expect(note).toHaveText('11 one-sided changes not taken');
+
+    await setResult(page, CURRENT);
+
+    await expect(note).toHaveText('2 one-sided changes not taken');
+  });
+
+  test('the change list says whether the result took a one-sided change', async ({ page }) => {
+    await openMerge(page, { result: { xml: CURRENT, label: 'Result' } });
+
+    await expect(page.locator('#change-list li[data-change-id="Task_Ship"] .state')).toHaveText('not taken');
+    await expect(page.locator('#change-list li[data-change-id="Task_Ship"] .state')).toHaveClass(/open/);
+    await expect(page.locator('#change-list li[data-change-id="Task_Supplier"] .state')).toHaveText('taken');
+  });
+
   test('the kind chips count the one-sided changes', async ({ page }) => {
     await openMerge(page);
 
@@ -359,7 +379,7 @@ test.describe('merge view: highlights and the change list', () => {
   test('an unreadable side is named in the summary', async ({ page }) => {
     await openMerge(page, { theirs: { xml: '<broken', label: 'Changes from theirs' } });
 
-    await expect(page.locator('#summary-note')).toHaveText("Changes from theirs cannot be read – only the other side's changes are shown.");
+    await expect(page.locator('#summary-note')).toHaveText("Changes from theirs cannot be read – only the other side's changes are shown. · 12 one-sided changes not taken");
   });
 
   test('hiding conflicts leaves the one-sided changes', async ({ page }) => {
@@ -407,7 +427,8 @@ test.describe('merge view: highlights and the change list', () => {
     const [ message ] = await sentToHost(page, 'copyMarkdown');
     expect(message.payload).toMatch(/^## BPMN merge\n\n`Changes from main` and `Changes from theirs`, base `Base`/);
     expect(message.payload).toContain('### Changed on both sides (3 open of 3)');
-    expect(message.payload).toContain('Ship parcel (`Task_Ship`) – theirs, changed');
+    expect(message.payload).toContain('### Changed on one side (11 not taken of 11)');
+    expect(message.payload).toContain('Ship parcel (`Task_Ship`) – theirs, changed, not taken');
   });
 
   test('diff mode has no conflicts chip', async ({ page }) => {

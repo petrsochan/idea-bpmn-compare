@@ -139,14 +139,53 @@ export function isOpen(entry, states) {
 }
 
 /**
+ * A change only one side made that the result does not have yet: the result still has the base version. The
+ * text merge counts it as an unprocessed change until it is taken (or ignored, which looks the same here).
+ * Without a result there is no state, and nothing is not taken.
+ */
+export function isNotTaken(entry, states) {
+  return entry.side !== 'both' && states.get(entry.id) === 'base';
+}
+
+/** How many of the one-sided changes the result has not taken, see {@link isNotTaken}. */
+export function notTakenCount(entries, states) {
+  let count = 0;
+
+  for (const entry of entries) {
+    count += isNotTaken(entry, states) ? 1 : 0;
+  }
+
+  return count;
+}
+
+/**
+ * The one-sided changes the result has not taken, for the summary: the text merge counts each of them as an
+ * unprocessed change, so the conflicts chip reaching 0 alone does not mean the merge is done.
+ */
+export function notTakenNote(count) {
+  return count ? count + ' one-sided change' + (count === 1 ? '' : 's') + ' not taken' : '';
+}
+
+/** How the change list and the export call the state of a one-sided change; '' without a result. */
+export function oneSidedStateLabel(entry, states) {
+  if (isNotTaken(entry, states)) {
+    return 'not taken';
+  }
+
+  const state = states.get(entry.id);
+
+  return state === 'other' ? STATE_LABEL.other : state ? 'taken' : '';
+}
+
+/**
  * The order of the change list and of F7: open conflicts, resolved conflicts, open both-changed,
- * resolved both-changed, then the one-sided changes; within a group by kind like the two-pane change list,
- * then by name.
+ * resolved both-changed, then the one-sided changes not taken and those taken; within a group by kind like the
+ * two-pane change list, then by name.
  */
 export function orderEntries(entries, states) {
   const group = (entry) => {
     if (entry.side !== 'both') {
-      return 4;
+      return isNotTaken(entry, states) ? 4 : 5;
     }
 
     return (entry.conflict ? 0 : 2) + (isOpen(entry, states) ? 0 : 1);
