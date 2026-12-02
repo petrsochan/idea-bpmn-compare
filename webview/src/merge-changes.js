@@ -166,6 +166,13 @@ export function notTakenNote(count) {
   return count ? count + ' one-sided change' + (count === 1 ? '' : 's') + ' not taken' : '';
 }
 
+/**
+ * What "not taken" means, for its tooltips: the result has the base where one side changed it. The text merge's
+ * Ignore leaves the same text, and the diagrams only see the text, so an ignored change is listed as not taken too.
+ */
+export const NOT_TAKEN_TIP = 'The result still has the base here – not taken yet, or ignored in the text merge. '
+  + 'The diagrams cannot tell these apart: an ignored change counts as processed in the text merge.';
+
 /** How the change list and the export call the state of a one-sided change; '' without a result. */
 export function oneSidedStateLabel(entry, states) {
   if (isNotTaken(entry, states)) {

@@ -1,5 +1,6 @@
 import { KINDS } from '../changes.js';
 import { KIND_LABEL, decisionKindWord } from '../format.js';
+import { NOT_TAKEN_TIP } from '../merge-changes.js';
 import { setTip } from '../tooltips.js';
 import { decisionName } from './table-view.js';
 
@@ -113,6 +114,10 @@ function stepRow(step, change, visibleKinds, onSelect, tag) {
   if (tag && tag.state) {
     kind.textContent += ' · ' + tag.state;
     kind.classList.toggle('not-taken', !!tag.notTaken);
+
+    if (tag.notTaken) {
+      setTip(kind, NOT_TAKEN_TIP);
+    }
   }
 
   const { name, type, details } = describeStep(step, change);

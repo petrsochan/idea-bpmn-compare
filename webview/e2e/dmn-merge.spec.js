@@ -87,6 +87,8 @@ test.describe('DMN merge', () => {
     await view(page, 'theirs').click();
     await expect(kindOf(page, 'R1')).toHaveText('Changed · not taken');
     await expect(kindOf(page, 'R1')).toHaveClass(/not-taken/);
+    await expect(kindOf(page, 'R1')).toHaveAttribute('data-tip', /ignored in the text merge/);
+    await expect(page.locator('#summary-note')).toHaveAttribute('data-tip', /ignored in the text merge/);
     await expect(kindOf(page, 'S1')).toHaveText('Changed · not taken');
 
     await view(page, 'ours').click();

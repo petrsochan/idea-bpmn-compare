@@ -4,7 +4,7 @@ import { dmnToMarkdown, oneLine } from '../export.js';
 import { KIND_LABEL } from '../format.js';
 import { sendToHost } from '../host.js';
 import {
-  STATE_LABEL, isNotTaken, isOpen, notTakenCount, notTakenNote, oneSidedStateLabel
+  NOT_TAKEN_TIP, STATE_LABEL, isNotTaken, isOpen, notTakenCount, notTakenNote, oneSidedStateLabel
 } from '../merge-changes.js';
 import { canvasOf, elementOf } from '../panes.js';
 import { showTakeAll } from '../take-all.js';
@@ -384,11 +384,13 @@ export function createDmnView({
         : unavailable ? 'Comparison not available'
           : steps.length ? 'Changes of ' + whose + ' against the base' : 'No changes of ' + whose + ' against the base'),
       notTakenNote(notTaken) ].filter(Boolean).join(' · ');
+      setTip(note, notTaken ? NOT_TAKEN_TIP : '');
       showTakeAll(notTaken);
       return;
     }
 
     note.textContent = unavailable ? 'Comparison not available' : steps.length ? '' : 'No differences';
+    setTip(note, '');
   }
 
   /** Everything that depends on the filter: DRD markers, change list, table, the step buttons. */

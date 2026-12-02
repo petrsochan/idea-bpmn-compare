@@ -303,6 +303,8 @@ test.describe('merge view: highlights and the change list', () => {
 
     // the result is the base: none of the 9 changes of ours and 2 of theirs is in it
     await expect(note).toHaveText('11 one-sided changes not taken');
+    // an Ignore in the text merge leaves the base too, and the diagrams cannot tell it apart
+    await expect(note).toHaveAttribute('data-tip', /ignored in the text merge/);
 
     await setResult(page, CURRENT);
 
@@ -337,7 +339,9 @@ test.describe('merge view: highlights and the change list', () => {
 
     await expect(page.locator('#change-list li[data-change-id="Task_Ship"] .state')).toHaveText('not taken');
     await expect(page.locator('#change-list li[data-change-id="Task_Ship"] .state')).toHaveClass(/open/);
+    await expect(page.locator('#change-list li[data-change-id="Task_Ship"] .state')).toHaveAttribute('data-tip', /ignored in the text merge/);
     await expect(page.locator('#change-list li[data-change-id="Task_Supplier"] .state')).toHaveText('taken');
+    await expect(page.locator('#change-list li[data-change-id="Task_Supplier"] .state')).not.toHaveAttribute('data-tip');
   });
 
   test('the kind chips count the one-sided changes', async ({ page }) => {
